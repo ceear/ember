@@ -161,9 +161,20 @@ function simulateHosts(path, body) {
   const { Name, Address, Endpoint, Minutes, Version } = body;
   const i = hosts.findIndex((h) => h.Name === Name);
   if (i >= 0 && hosts[i].Version !== Version) throw Error("409");
-  const Count = hosts[i]?.Count ?? 3;
-  if (path === "hosts/test") return Response.json({ Count });
-  if (path === "hosts/scan") Object.assign(hosts[i], { Count, Success: now });
+  const source = path === "hosts/scan" ? hosts[i] : body;
+  const Environments =
+    source.Kind === "arcane"
+      ? ["Atlas", "Cedar"].map((Name, i) => ({
+          Name,
+          ID: String(i),
+          Address: source.Overrides?.[i] || "node-" + (i + 1) + ".example.org",
+          Count: 3 + i,
+        }))
+      : undefined;
+  const Count = Environments ? 7 : (hosts[i]?.Count ?? 3);
+  if (path === "hosts/test") return Response.json({ Count, Environments });
+  if (path === "hosts/scan")
+    Object.assign(hosts[i], { Count, Environments, Success: now });
   if (path === "hosts/delete") hosts.splice(i, 1);
   if (path === "hosts/save") {
     const entry = {
@@ -171,11 +182,13 @@ function simulateHosts(path, body) {
       Address,
       Endpoint,
       Minutes,
+      Kind: body.Kind,
+      Overrides: body.Overrides,
       Version: String(Date.now()),
     };
     if (i < 0) hosts.push(entry);
     else Object.assign(hosts[i], entry);
   }
   localStorage.setItem("ember.hosts", JSON.stringify(hosts));
-  return Response.json({ Count, Success: now });
+  return Response.json({ Count, Environments, Success: now });
 }

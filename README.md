@@ -26,7 +26,7 @@ Pick one startup command:
 # Ember with the local Tecnativa proxy (recommended for discovery)
 docker compose --profile discovery up -d --build
 
-# Or Ember alone for manual links or remote hosts only
+# Or Ember alone for Arcane Manager, remote hosts or manual links
 docker compose up -d --build
 ```
 
@@ -78,7 +78,37 @@ restores default dimensions without moving or deleting services.
 
 ## Docker discovery
 
-### Same machine as Ember — recommended
+### Already using Arcane Manager?
+
+One manager connection covers all enabled agents your key can access.
+Run `docker compose up -d --build` without the discovery profile. No
+additional proxy, Docker socket mount or agent setup is needed.
+
+1. In Arcane, create a dedicated API key with `containers:list` on the
+   environments you want to import. Use a global grant if you also want
+   new hosts to appear automatically.
+2. In Ember, open **Settings → Docker hosts → Arcane Manager**.
+   Enter the manager URL reachable from Ember (e.g. `https://arcane.example.org`)
+   and paste the key. Use HTTPS for both apps when possible. HTTP transmits
+   the key in clear text. Ember stores it in SQLite, so protect backups.
+3. Select **Test connection**. Check the detected hosts and container counts.
+   If a hostname is unreachable from your browser, enter the LAN IP or DNS
+   name for that host. This only changes generated service links.
+4. Choose **Save → Scan now**. Review new services in the dashboard.
+   Subsequent scans run every five minutes by default. Offline agents keep
+   their existing inventory while other agents update.
+
+Ember sends read-only requests with `X-Api-Key` to the manager. It lists
+[agents](https://github.com/getarcaneapp/arcane/blob/v3.4.1/backend/internal/environment/module.go)
+and their [containers](https://github.com/getarcaneapp/arcane/blob/v3.4.1/backend/internal/container/module.go),
+including hidden and internal containers. If `/api/agents` returns 404,
+Ember tries the older `/api/environments` route. Use the final URL without
+redirects. Enter the key again when changing the manager URL.
+
+Avoid importing the same host through both Arcane and a direct connection.
+Each source has its own inventory. Removing a source keeps existing entries.
+
+### Same machine as Ember without Arcane
 
 Use the bundled [Tecnativa Docker Socket Proxy](https://github.com/Tecnativa/docker-socket-proxy).
 No certificates, extra configuration files or published Docker API ports.
@@ -207,7 +237,7 @@ Test, save and scan. No Docker daemon TCP listener is required.
 - Optional file-managed hosts still work with [hosts.example.json](hosts.example.json)
   and [compose.discovery.yaml](compose.discovery.yaml). File entries appear
   read-only in Settings. Avoid duplicate names across both sources.
-- The GitHub Pages demo simulates connections. It never contacts Docker.
+- The GitHub Pages demo simulates connections. It never contacts Docker or Arcane and has no API key field.
 
 ## GitHub Pages
 

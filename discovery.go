@@ -19,6 +19,8 @@ import (
 )
 
 type Host struct {
+	Kind, APIKey                           string
+	Overrides                              map[string]string
 	Name, Endpoint, Address, CA, Cert, Key string
 	inline                                 bool
 }
@@ -66,7 +68,7 @@ func candidate(h Host, c Container) Service {
 			}
 		}
 	}
-	if len(routes) == 0 {
+	if len(routes) == 0 && h.Address != "" {
 		for _, p := range c.Ports {
 			if p.Type != "tcp" || p.PublicPort == 0 || p.IP == "127.0.0.1" || p.IP == "::1" {
 				continue

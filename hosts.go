@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -17,11 +18,14 @@ import (
 
 // Only the summary crosses the API boundary. Credentials and file paths stay server-side.
 type scanStatus struct {
+	Environments     []environmentStatus
 	Attempt, Success int64
 	Count            int
 	Failed           bool
 }
 type hostSummary struct {
+	Kind                             string
+	Overrides                        map[string]string
 	Name, Endpoint, Address, Version string
 	Minutes                          int
 	File                             bool
@@ -36,7 +40,7 @@ type connection struct {
 }
 
 func (c connection) summary() hostSummary {
-	out := hostSummary{Name: c.Name, Endpoint: c.Endpoint, Address: c.Address, Version: c.Version, Minutes: c.Minutes, File: !c.inline, scanStatus: c.Status}
+	out := hostSummary{Kind: c.Kind, Overrides: c.Overrides, Name: c.Name, Endpoint: c.Endpoint, Address: c.Address, Version: c.Version, Minutes: c.Minutes, File: !c.inline, scanStatus: c.Status}
 	if cfg, e := hostTLS(c.Host); e == nil && len(cfg.Certificates) > 0 && cfg.Certificates[0].Leaf != nil {
 		out.Expires = cfg.Certificates[0].Leaf.NotAfter.Unix()
 	}
@@ -100,15 +104,26 @@ var dnsName = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9.-]*$")
 
 func validConnection(c connection) bool {
 	u, e := url.Parse(c.Endpoint)
-	if e != nil || (c.Endpoint != socketEndpoint && ((u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.Path != "")) || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+	if e != nil || (c.Endpoint != socketEndpoint && ((u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || (u.Path != "" && c.Kind != "arcane"))) || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 		return false
 	}
-	if !hostName.MatchString(c.Name) || (!dnsName.MatchString(c.Address) && net.ParseIP(c.Address) == nil) {
+	if !hostName.MatchString(c.Name) || (c.Kind != "arcane" && !validAddress(c.Address)) {
 		return false
 	}
 	switch c.Minutes {
 	case 0, 1, 5, 15, 30, 60:
 	default:
+		return false
+	}
+	if c.Kind == "arcane" {
+		for id, addr := range c.Overrides {
+			if !dnsName.MatchString(id) || !validAddress(addr) {
+				return false
+			}
+		}
+		return u.Scheme != "unix" && c.CA == "" && c.Cert == "" && c.Key == "" && c.APIKey != "" && len(c.APIKey) <= 4096 && !strings.ContainsAny(c.APIKey, "\r\n ")
+	}
+	if c.Kind != "" || c.APIKey != "" || len(c.Overrides) > 0 {
 		return false
 	}
 	if u.Scheme != "https" {
@@ -203,6 +218,13 @@ func (a *Server) hostAPI(w http.ResponseWriter, r *http.Request) {
 		c := connection{Host: input.Host, Minutes: input.Minutes, Version: rand.Text()}
 		c.inline = true
 		c.Endpoint = strings.TrimSuffix(c.Endpoint, "/")
+		if exists && c.Kind != old.Kind {
+			w.WriteHeader(400)
+			return
+		}
+		if c.Kind == "arcane" && c.APIKey == "" && c.Endpoint == old.Endpoint {
+			c.APIKey = old.APIKey
+		}
 		if strings.HasPrefix(c.Endpoint, "https://") && c.CA == "" && c.Cert == "" && c.Key == "" && exists {
 			c.CA, c.Cert, c.Key = old.CA, old.Cert, old.Key
 		}
@@ -211,17 +233,17 @@ func (a *Server) hostAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.URL.Path == "/api/hosts/test" {
-			items, e := discover(c.Host)
+			_, result, e := collect(c.Host)
 			if e != nil {
 				w.WriteHeader(502)
 				return
 			}
-			json.NewEncoder(w).Encode(scanStatus{Count: len(items)})
+			json.NewEncoder(w).Encode(result)
 			return
 		}
 		data, _ := json.Marshal(c)
 		_, err = a.db.Exec("INSERT OR REPLACE INTO docker_hosts(name,config) VALUES(?,?)", c.Name, string(data))
-		if exists && old.Endpoint == c.Endpoint && old.Address == c.Address && old.Cert == c.Cert && old.CA == c.CA && err == nil {
+		if exists && old.Endpoint == c.Endpoint && old.Address == c.Address && old.Cert == c.Cert && old.CA == c.CA && old.APIKey == c.APIKey && maps.Equal(old.Overrides, c.Overrides) && err == nil {
 			w.WriteHeader(204)
 			return
 		}
@@ -244,22 +266,28 @@ func (a *Server) scanHost(c connection) scanStatus {
 	status := c.Status
 	status.Attempt = time.Now().Unix()
 	status.Failed = true
-	items, err := discover(c.Host)
-	if err == nil {
+	batches, result, err := collect(c.Host)
+	if err == nil && result.Failed {
+		status.Environments = result.Environments
+	}
+	if err == nil && !result.Failed {
 		for attempt := 0; attempt < 3; attempt++ {
 			s, e := a.load()
 			if e != nil {
 				break
 			}
 			before, _ := json.Marshal(s)
-			merge(&s, c.Host, items)
+			for _, b := range batches {
+				merge(&s, b.host, b.items)
+			}
 			after, _ := json.Marshal(s)
 			if !s.valid() {
 				break
 			}
 			if string(before) == string(after) || a.store(s) {
 				status.Success = time.Now().Unix()
-				status.Count = len(items)
+				status.Count = result.Count
+				status.Environments = result.Environments
 				status.Failed = false
 				break
 			}
