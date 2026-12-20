@@ -1,0 +1,6 @@
+services:
+  ember:
+    group_add:
+      - "${SOCKET_GID:?Set the numeric Docker socket group}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro

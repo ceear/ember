@@ -9,4 +9,4 @@ hosts.json
 *.pem
 .git
 
-/deploy/docker-proxy/bundles/
+**/bundles/

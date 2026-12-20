@@ -100,7 +100,7 @@ var dnsName = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9.-]*$")
 
 func validConnection(c connection) bool {
 	u, e := url.Parse(c.Endpoint)
-	if e != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+	if e != nil || (c.Endpoint != socketEndpoint && ((u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.Path != "")) || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 		return false
 	}
 	if !hostName.MatchString(c.Name) || (!dnsName.MatchString(c.Address) && net.ParseIP(c.Address) == nil) {
@@ -110,6 +110,9 @@ func validConnection(c connection) bool {
 	case 0, 1, 5, 15, 30, 60:
 	default:
 		return false
+	}
+	if u.Scheme != "https" {
+		return c.CA == "" && c.Cert == "" && c.Key == ""
 	}
 	if c.CA == "" || c.Cert == "" || c.Key == "" || !c.inline {
 		return false
@@ -200,7 +203,7 @@ func (a *Server) hostAPI(w http.ResponseWriter, r *http.Request) {
 		c := connection{Host: input.Host, Minutes: input.Minutes, Version: rand.Text()}
 		c.inline = true
 		c.Endpoint = strings.TrimSuffix(c.Endpoint, "/")
-		if c.CA == "" && c.Cert == "" && c.Key == "" && exists {
+		if strings.HasPrefix(c.Endpoint, "https://") && c.CA == "" && c.Cert == "" && c.Key == "" && exists {
 			c.CA, c.Cert, c.Key = old.CA, old.Cert, old.Key
 		}
 		if len(c.Key) > 65536 || len(c.Cert) > 65536 || len(c.CA) > 65536 || !validConnection(c) {

@@ -156,13 +156,19 @@ with tempfile.TemporaryDirectory() as work:
                 q(".manageHosts").click()
                 q(".addHost").click()
                 if port == 18457:
+                    expect(q("[name=Mode]")).to_have_value("local")
+                    assert not q("input[type=file]").first.is_visible()
+                    q("[name=Mode]").select_option("tls")
                     assert q("input[type=file]").count() == 3
+                    q("[name=Mode]").select_option("socket")
+                    assert not q("input[type=file]").first.is_visible()
                     q(".end").click()
                 else:
                     assert not q("input[type=file]").count()
                     q("[name=Name]").fill("Node")
-                    q('[name="Proxy endpoint"]').fill("https://node.example.org:2376")
+                    q("[name=Mode]").select_option("remote")
                     q('[name="Service address"]').fill("node.example.org")
+                    q(".hostAdvanced summary").click()
                     q("[name=Minutes]").select_option("0")
                     q(".testHost").click()
                     expect(q(".hostNote")).to_contain_text("erfolgreich")
@@ -171,6 +177,7 @@ with tempfile.TemporaryDirectory() as work:
                     card.locator(".runScan").click()
                     card.locator(".ok").wait_for()
                     card.locator(".changeHost").click()
+                    q(".hostAdvanced summary").click()
                     expect(q("[name=Minutes]")).to_have_value("0")
                     q("[name=Minutes]").select_option("15")
                     q(".bottom .action").click()

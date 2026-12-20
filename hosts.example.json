@@ -1,18 +1,12 @@
 [
   {
-    "Name": "node-a",
-    "Endpoint": "https://192.0.2.11:2376",
-    "Address": "192.0.2.11",
-    "CA": "/certs/node-a/ca.crt",
-    "Cert": "/certs/node-a/client.crt",
-    "Key": "/certs/node-a/client.key"
+    "Name": "Local",
+    "Endpoint": "http://socket-proxy:2375",
+    "Address": "192.0.2.11"
   },
   {
-    "Name": "node-b",
-    "Endpoint": "https://192.0.2.12:2376",
-    "Address": "192.0.2.12",
-    "CA": "/certs/node-b/ca.crt",
-    "Cert": "/certs/node-b/client.crt",
-    "Key": "/certs/node-b/client.key"
+    "Name": "NAS",
+    "Endpoint": "http://192.0.2.12:2375",
+    "Address": "192.0.2.12"
   }
 ]

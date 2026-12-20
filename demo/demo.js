@@ -16,7 +16,7 @@ const examples = [
   "Zigbee2MQTT",
   "Pi-hole",
   "WireGuard",
-  "NGINX",
+  "Traefik",
   "Gitea",
   "Vaultwarden",
   "Syncthing",
@@ -145,17 +145,15 @@ function simulateHosts(path, body) {
   const now = Math.floor(Date.now() / 1000);
   const hosts =
     JSON.parse(localStorage.getItem("ember.hosts") || "null") ??
-    machines
-      .slice(0, 2)
-      .map((Name, i) => ({
-        Name,
-        Endpoint: "https://node-" + (i + 1) + ".example.org:2376",
-        Address: "192.0.2." + (11 + i),
-        Minutes: 5,
-        Count: services.filter((d) => d.Host === Name).length,
-        Success: now - 120,
-        Version: String(i + 1),
-      }));
+    machines.slice(0, 2).map((Name, i) => ({
+      Name,
+      Endpoint: "http://node-" + (i + 1) + ".example.org:2375",
+      Address: "192.0.2." + (11 + i),
+      Minutes: 5,
+      Count: services.filter((d) => d.Host === Name).length,
+      Success: now - 120,
+      Version: String(i + 1),
+    }));
   if (path === "hosts") {
     localStorage.setItem("ember.hosts", JSON.stringify(hosts));
     return Response.json(hosts);

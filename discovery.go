@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -124,13 +125,32 @@ func hostTLS(h Host) (*tls.Config, error) {
 	}
 	return cfg, nil
 }
+
+const socketEndpoint = "unix:///var/run/docker.sock"
+const containersPath = "/v1.47/containers/json?all=1"
+
 func discover(h Host) ([]Service, error) {
-	cfg, err := hostTLS(h)
-	if err != nil {
-		return nil, err
+	endpoint := strings.TrimSuffix(h.Endpoint, "/")
+	transport := &http.Transport{DisableKeepAlives: true}
+	switch {
+	case endpoint == socketEndpoint:
+		endpoint = "http://docker"
+		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", "/var/run/docker.sock")
+		}
+	case strings.HasPrefix(endpoint, "https://"):
+		cfg, err := hostTLS(h)
+		if err != nil {
+			return nil, err
+		}
+		transport.TLSClientConfig = cfg
+	case strings.HasPrefix(endpoint, "http://"):
+	// Tecnativa restricts the API. Network isolation controls who can call it.
+	default:
+		return nil, fmt.Errorf("unsupported Docker connection")
 	}
-	client := http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: cfg, DisableKeepAlives: true}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	res, e := client.Get(strings.TrimRight(h.Endpoint, "/") + "/containers/json?all=1")
+	client := http.Client{Timeout: 10 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, e := client.Get(endpoint + containersPath)
 	if e != nil {
 		return nil, e
 	}
