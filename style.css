@@ -1303,3 +1303,30 @@ body:has(.dark) {
   background: var(--tint);
   border-color: var(--brand);
 }
+#ember .updateCommand {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+  font-size: 13px;
+}
+#ember .releaseLink,
+#ember .updateStatus {
+  color: var(--violet);
+  font-weight: 550;
+}
+#ember .updateStatus:empty {
+  display: none;
+}
+@media (max-width: 740px) {
+  #ember .settingsNav .manageHosts {
+    border-radius: 12px 12px 0 0;
+  }
+  #ember .settingsNav .updatesTab {
+    border-radius: 0 0 12px 12px;
+    border-top: none;
+  }
+}
