@@ -91,12 +91,14 @@ window.demo = {
     );
   },
   image(icon) {
-    if (!/^(simple|selfhst)\/[a-zA-Z0-9._-]+$/.test(icon)) return "";
+    if (!/^(simple|selfhst|mdi)\/[a-zA-Z0-9._-]+$/.test(icon)) return "";
     const [source, slug] = icon.split("/");
     const cdn =
-      source === "simple"
-        ? "npm/simple-icons@16.0.0/icons/"
-        : "gh/selfhst/icons@main/svg/";
+      source === "mdi"
+        ? "npm/@mdi/svg@7.4.47/svg/"
+        : source === "simple"
+          ? "npm/simple-icons@16.0.0/icons/"
+          : "gh/selfhst/icons@main/svg/";
     return (
       '<img alt="" class="' +
       source +
@@ -123,12 +125,13 @@ document.addEventListener("DOMContentLoaded", () => {
   const reset = document.createElement("button");
   reset.type = "button";
   reset.className = "outline";
-  reset.textContent =
-    localStorage.lang === "de" ? "Demo zurücksetzen" : "Reset demo";
+  reset.title = localStorage.lang === "de" ? "Demo zurücksetzen" : "Reset demo";
+  reset.textContent = "DEMO ↻";
+  reset.ariaLabel = reset.title;
   reset.onclick = () => {
     localStorage.removeItem("ember.sample");
     sessionStorage.removeItem("view");
     location.reload();
   };
-  document.querySelector("header").append(reset);
+  document.querySelector(".logo small").replaceWith(reset);
 });
