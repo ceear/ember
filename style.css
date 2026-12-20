@@ -1013,3 +1013,12 @@ body:has(.dark) {
   padding: 6px;
   border-radius: 6px;
 }
+#ember .hostAdvanced {
+  margin: 16px 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+#ember .hostAdvanced summary {
+  cursor: pointer;
+  font-weight: 550;
+}

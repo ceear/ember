@@ -1,5 +1,19 @@
 // The dashboard state never contains Docker credentials.
 Object.assign(de, {
+  Connection: "Verbindung",
+  Advanced: "Erweitert",
+  "Tecnativa · Local": "Tecnativa · Lokal",
+  "Tecnativa · Remote": "Tecnativa · Entfernt",
+  "Docker socket · Local": "Docker-Socket · Lokal",
+  "Use the bundled discovery profile. No port or credentials needed.":
+    "Mit dem Compose-Profil discovery. Keine Portfreigabe oder Zugangsdaten nötig.",
+  "Enter the Docker host IP or hostname. Only use a VPN or restricted network. No login or encryption on port 2375.":
+    "IP oder Hostname des Docker-Hosts eingeben. Nur im VPN oder geschützten Netz verwenden. Port 2375 bietet weder Anmeldung noch Verschlüsselung.",
+  "Requires the socket mount. This gives Ember full control of the Docker host.":
+    "Erfordert den eingebundenen Socket. Ember erhält volle Kontrolle über den Docker-Host.",
+  "For a Docker daemon already configured with client certificates.":
+    "Für Docker-Hosts, die bereits Client-Zertifikate verwenden.",
+
   "Docker hosts": "Docker-Hosts",
   "Add host": "Host hinzufügen",
   "Edit host": "Host bearbeiten",
@@ -18,8 +32,8 @@ Object.assign(de, {
   "Client key": "Client-Schlüssel",
   "CA certificate": "CA-Zertifikat",
   "No hosts configured": "Keine Hosts eingerichtet",
-  "Add a Docker proxy to discover services.":
-    "Füge einen Docker-Proxy hinzu, um Dienste zu erkennen.",
+  "Add your first Docker host to discover services.":
+    "Füge einen Docker-Host hinzu, um Dienste zu erkennen.",
   "Simulated hosts only. Use fictional addresses.":
     "Nur Simulation. Bitte fiktive Adressen verwenden.",
   "File managed": "Dateikonfiguration",
@@ -33,8 +47,8 @@ Object.assign(de, {
     "Die drei PEM-Dateien aus dem Client-Verzeichnis auswählen.",
   "A scan is running. Please retry shortly.":
     "Ein Scan läuft. Bitte gleich erneut versuchen.",
-  "Check the name, address, HTTPS endpoint and all three certificate files.":
-    "Name, Adresse, HTTPS-Endpunkt und alle drei Zertifikatsdateien prüfen.",
+  "Check the host name, address and connection settings.":
+    "Name, Adresse und Verbindungseinstellungen prüfen.",
   "Duplicate or changed host. Refresh the host list.":
     "Doppelter oder geänderter Host. Hostliste aktualisieren.",
   "Use HTTPS or localhost to upload certificates.":
@@ -64,7 +78,7 @@ const hostDate = (seconds) =>
 const hostError = (err) =>
   t(
     {
-      400: "Check the name, address, HTTPS endpoint and all three certificate files.",
+      400: "Check the host name, address and connection settings.",
       403: "Session expired. Sign in again.",
       409: "Duplicate or changed host. Refresh the host list.",
       423: "A scan is running. Please retry shortly.",
@@ -153,7 +167,7 @@ async function hostsPanel(note = "") {
       : '<div class="box"><strong>' +
         t("No hosts configured") +
         "</strong><p>" +
-        t("Add a Docker proxy to discover services.") +
+        t("Add your first Docker host to discover services.") +
         "</p></div>";
     async function scan(targets) {
       const buttons = form.querySelectorAll("button:not(.end)");
@@ -191,11 +205,41 @@ async function hostsPanel(note = "") {
     hint.textContent = hostError(err);
   }
 }
+const localProxy = "http://socket-proxy:2375";
+const localSocket = "unix:///var/run/docker.sock";
+function connectionMode(endpoint) {
+  if (!endpoint || endpoint === localProxy) return "local";
+  if (endpoint === localSocket) return "socket";
+  return endpoint.startsWith("https://") ? "tls" : "remote";
+}
 function hostEditor(h) {
+  const methods = [
+    [
+      "local",
+      "Tecnativa · Local",
+      "Use the bundled discovery profile. No port or credentials needed.",
+    ],
+    [
+      "remote",
+      "Tecnativa · Remote",
+      "Enter the Docker host IP or hostname. Only use a VPN or restricted network. No login or encryption on port 2375.",
+    ],
+    [
+      "socket",
+      "Docker socket · Local",
+      "Requires the socket mount. This gives Ember full control of the Docker host.",
+    ],
+    [
+      "tls",
+      "Docker API · mTLS",
+      "For a Docker daemon already configured with client certificates.",
+    ],
+  ];
+  const initial = connectionMode(h?.Endpoint);
   const files = [
-    ["CA", "CA certificate", "ca.crt"],
-    ["Cert", "Client certificate", "client.crt"],
-    ["Key", "Client key", "client.key"],
+    ["CA", "CA certificate"],
+    ["Cert", "Client certificate"],
+    ["Key", "Client key"],
   ];
   const secure = window.isSecureContext;
   const selector =
@@ -224,11 +268,9 @@ function hostEditor(h) {
       : '<div class="fields">' +
         files
           .map(
-            ([key, label, example]) =>
+            ([key, label]) =>
               "<label>" +
               t(label) +
-              " · " +
-              example +
               '<input type="file" name="' +
               key +
               '" accept=".pem,.crt,.key"></label>',
@@ -236,22 +278,49 @@ function hostEditor(h) {
           .join("") +
         "</div><small>" +
         t(
-          h
+          initial === "tls"
             ? "Leave all three fields empty to keep the current certificates."
             : "Select the three PEM files from the client directory.",
         ) +
         "</small>";
+  const server =
+    initial === "remote" || initial === "tls" ? new URL(h.Endpoint) : null;
+  const address = window.demo
+    ? "node.example.org"
+    : location.hostname.replace(/^\[|\]$/g, "");
   modal(
     h ? "Edit host" : "Add host",
-    '<div class="fields">' +
-      input("Name", h?.Name, "text", true) +
-      "<small>" +
-      t("Use a stable name. It cannot be changed later.") +
-      "</small>" +
-      input("Proxy endpoint", h?.Endpoint, "url", true) +
-      input("Service address", h?.Address, "text", true) +
+    '<div class="fields"><label>' +
+      t("Connection") +
+      '<select name="Mode">' +
+      methods
+        .map(
+          ([key, label]) =>
+            '<option value="' +
+            key +
+            '" ' +
+            (key === initial ? "selected" : "") +
+            ">" +
+            t(label) +
+            "</option>",
+        )
+        .join("") +
+      '</select></label><small class="modeHint"></small>' +
+      input("Name", h?.Name || "Docker", "text", true) +
+      input("Service address", h?.Address || address, "text", true) +
+      '</div><details class="hostAdvanced"><summary>' +
+      t("Advanced") +
+      '</summary><div class="fields">' +
       selector +
-      '</div><div class="box"><strong>mTLS</strong>' +
+      input(
+        "Proxy endpoint",
+        server &&
+          (server.hostname.replace(/^\[|\]$/g, "") !== h.Address ||
+            server.port !== (initial === "tls" ? "2376" : "2375"))
+          ? server.host
+          : "",
+      ) +
+      '</div></details><div class="box credentials"><strong>mTLS</strong>' +
       upload +
       '</div><div class="row">' +
       btn("Test connection", "outline testHost") +
@@ -260,11 +329,33 @@ function hostEditor(h) {
     () => send("save"),
   );
   const f = form.elements,
-    feedback = $(".hostNote");
+    feedback = $(".hostNote"),
+    endpoint = f["Proxy endpoint"],
+    host = f["Service address"];
   f.Name.readOnly = !!h;
   f.Name.placeholder = "node-a";
-  f["Proxy endpoint"].placeholder = "https://192.0.2.11:2376";
-  f["Service address"].placeholder = "192.0.2.11";
+  host.placeholder = "192.0.2.11";
+  function showMode() {
+    const mode = f.Mode.value;
+    $(".modeHint").textContent = t(methods.find((x) => x[0] === mode)[2]);
+    $(".credentials").hidden = mode !== "tls";
+    endpoint.parentElement.hidden = mode === "local" || mode === "socket";
+    endpoint.placeholder =
+      mode === "tls" ? "server.example.org:2376" : "server.example.org:2375";
+    feedback.textContent = "";
+  }
+  f.Mode.onchange = () => {
+    endpoint.value = f.Mode.value === initial && server ? server.host : "";
+    if (!h) {
+      const remote = ["remote", "tls"].includes(f.Mode.value);
+      if (remote && host.value === address) host.value = "";
+      if (!remote && !host.value) host.value = address;
+      if (remote && f.Name.value === "Docker") f.Name.value = "";
+      if (!remote && !f.Name.value) f.Name.value = "Docker";
+    }
+    showMode();
+  };
+  showMode();
   $(".bottom button").onclick = () => hostsPanel();
   $(".testHost").onclick = () => send("test");
   if (h)
@@ -281,34 +372,65 @@ function hostEditor(h) {
     };
   async function send(action) {
     if (form.inert) return;
+    const mode = f.Mode.value,
+      tls = mode === "tls";
     const body = {
       Name: f.Name.value.trim(),
       Version: h?.Version || "",
-      Endpoint: f["Proxy endpoint"].value.trim(),
-      Address: f["Service address"].value.trim(),
+      Address: host.value.trim(),
       Minutes: Number(f.Minutes.value),
     };
     form.inert = true;
     feedback.textContent = t("Checking…");
     try {
       if (action !== "delete") {
-        if (!window.demo && !secure && !h) throw Error("426");
         if (
           !body.Name ||
           !body.Address ||
-          !body.Endpoint.startsWith("https://") ||
-          !validURL(body.Endpoint)
+          !/^[a-zA-Z0-9][a-zA-Z0-9._ -]*$/.test(body.Name)
         )
           throw Error("400");
-        if (!window.demo && secure) {
-          const selected = files
-            .map(([key]) => [key, f[key].files[0]])
-            .filter(([, file]) => file);
-          if ((selected.length || !h) && selected.length !== 3)
+        if (mode === "local") body.Endpoint = localProxy;
+        else if (mode === "socket") body.Endpoint = localSocket;
+        else {
+          const target =
+            endpoint.value.trim() ||
+            (body.Address.includes(":")
+              ? "[" + body.Address + "]"
+              : body.Address);
+          const scheme = tls ? "https:" : "http:";
+          let url;
+          try {
+            url = new URL(
+              target.includes("://") ? target : scheme + "//" + target,
+            );
+          } catch {
             throw Error("400");
-          for (const [key, file] of selected) {
-            if (file.size > 65536 || !file.size) throw Error("400");
-            body[key] = await file.text();
+          }
+          if (
+            url.protocol !== scheme ||
+            url.username ||
+            url.password ||
+            url.pathname !== "/" ||
+            url.search ||
+            url.hash
+          )
+            throw Error("400");
+          if (!url.port) url.port = tls ? "2376" : "2375";
+          body.Endpoint = url.origin;
+        }
+        if (tls && !window.demo) {
+          if (!secure && initial !== "tls") throw Error("426");
+          if (secure) {
+            const selected = files
+              .map(([key]) => [key, f[key].files[0]])
+              .filter(([, file]) => file);
+            if ((selected.length || initial !== "tls") && selected.length !== 3)
+              throw Error("400");
+            for (const [key, file] of selected) {
+              if (file.size > 65536 || !file.size) throw Error("400");
+              body[key] = await file.text();
+            }
           }
         }
       }
