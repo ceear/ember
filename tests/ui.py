@@ -47,6 +47,14 @@ with tempfile.TemporaryDirectory() as work:
                 q(".settings").click()
                 assert not q(".rename,.newview").count()
                 expect(q(".generalTab")).to_have_attribute("aria-current", "page")
+                p.route("https://api.github.com/repos/ceear/ember/releases/latest",
+                        lambda r: r.fulfill(json={"tag_name":"v0.2.0"}, headers={"Access-Control-Allow-Origin":"*"}))
+                q(".updatesTab").click()
+                q(".checkUpdates").click()
+                expect(q(".latest")).to_have_text("v0.2.0")
+                if port == 18458:
+                    expect(q(".updateStatus")).to_have_text("Update available")
+                q(".generalTab").click()
                 q("[name=Startup]").select_option("auto")
                 p.reload()
                 expect(q("nav .active")).to_have_text("Auto · Hosts")

@@ -1,6 +1,6 @@
 services:
   ember:
-    build: .
+    image: ${EMBER_IMAGE:-ghcr.io/ceear/ember}:${EMBER_VERSION:-latest}
     environment:
       EMBER_PASSWORD: ${EMBER_PASSWORD:?Set a strong administrator password}
     ports:

@@ -6,39 +6,97 @@ and compact and regular layouts are available.
 
 ## Run
 
-With Docker Compose v2 and Git installed:
+Use the prebuilt Linux image for AMD64 or ARM64 with Docker Compose v2.
+Download [compose.yaml](https://github.com/ceear/ember/releases/latest/download/compose.yaml)
+into a directory named `ember` or paste the following minimal stack into
+Arcane. The downloadable file also includes the optional Tecnativa profile.
 
-```sh
-git clone https://github.com/ceear/ember.git
-cd ember
+```yaml
+services:
+  ember:
+    image: ${EMBER_IMAGE:-ghcr.io/ceear/ember}:${EMBER_VERSION:-latest}
+    environment:
+      EMBER_PASSWORD: ${EMBER_PASSWORD:?Set a strong administrator password}
+    ports:
+      - "8080:8080"
+    volumes:
+      - ember-data:/data
+    restart: unless-stopped
+
+volumes:
+  ember-data:
 ```
 
-Set your own administrator password (at least 12 characters) in a local
-`.env` file:
+Set `EMBER_PASSWORD` in your stack environment or create a local `.env`
+file next to `compose.yaml`. Choose your own password of at least 12 characters.
 
 ```dotenv
 EMBER_PASSWORD=replace-with-a-long-random-secret
 ```
 
-Pick one startup command:
-
 ```sh
-# Ember with the local Tecnativa proxy (recommended for discovery)
-docker compose --profile discovery up -d --build
-
-# Or Ember alone for Arcane Manager, remote hosts or manual links
-docker compose up -d --build
+docker compose up -d
 ```
 
-See [Docker discovery](#docker-discovery) to add your first host.
-
 Open http://localhost:8080 and select **Sign in**. Keep the port on a
-trusted network. Public viewers can see all placed services and their
-links. Use an HTTPS reverse proxy for login and set X-Forwarded-Proto to
-https. Restrict access and rate-limit login requests at the proxy.
-The named volume contains the database and cached icons. Back up
-`ember.db` with the service stopped. Never commit credentials or inventory.
+trusted network. Public viewers can see placed services and their links.
+Use HTTPS for login where available. To discover services via Arcane,
+follow [Docker discovery](#docker-discovery). No socket mount is required.
 
+## Releases and updates
+
+[Releases](https://github.com/ceear/ember/releases) include versioned images,
+checksums and a Compose file. The default `latest` follows stable releases.
+To pin a specific version, set `EMBER_VERSION=v0.1.0` in your stack or `.env`.
+
+Open **Settings → Updates** as an administrator. **Check for updates**
+contacts the GitHub Releases API from your browser only when clicked.
+Review the release notes before upgrading. No automatic restart occurs.
+
+Keep the same Compose project name and the `ember-data` volume. Before
+updating, back up SQLite in the project directory:
+
+```sh
+docker compose stop ember
+docker compose cp ember:/data/ember.db "./ember-$(date +%Y%m%d-%H%M%S).db"
+docker compose start ember
+```
+
+Protect this file. It can contain your Arcane key and client credentials.
+Never commit backups. If you pinned a version, change `EMBER_VERSION` first.
+In Arcane, pull the image and redeploy the stack. With Compose, run:
+
+```sh
+docker compose pull ember
+docker compose up -d --no-deps ember
+```
+
+If you previously built from source, replace `build: .` with the image line
+above before updating. Keep existing override files and volume mounts.
+To roll back, set `EMBER_VERSION` to the previous tag and repeat the commands.
+If a release changed the database format, restore the matching backup
+with Ember stopped and preserve file ownership (UID/GID 65532).
+Never use `docker compose down -v` during an update.
+
+### Install from a release archive
+
+If registry access is unavailable, download `SHA256SUMS` and the matching
+`ember-v0.1.0-linux-amd64.tar.gz` or `ember-v0.1.0-linux-arm64.tar.gz`
+from the same release. In the download directory, run (AMD64 example):
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS
+docker load -i ember-v0.1.0-linux-amd64.tar.gz
+```
+
+Set `EMBER_IMAGE=ember` and `EMBER_VERSION=v0.1.0` in `.env`, then run
+`docker compose up -d --pull never ember`. For offline updates, load the
+new archive, change the version and run the same command again.
+
+### Build from source
+
+Clone this repository and run `docker build -t ember:dev .` followed by
+`EMBER_IMAGE=ember EMBER_VERSION=dev docker compose up -d --pull never ember`.
 For local development, set EMBER_PASSWORD in the environment and run
 `go test ./...` and `go run .` with Go 1.25.5+, CGO and a C compiler.
 EMBER_ADDR defaults to :8080.
@@ -122,7 +180,7 @@ uses the shared default.
 ### Already using Arcane Manager?
 
 One manager connection covers all enabled agents your key can access.
-Run `docker compose up -d --build` without the discovery profile. No
+Run `docker compose up -d` without the discovery profile. No
 additional proxy, Docker socket mount or agent setup is needed.
 
 1. In Arcane, create a dedicated API key with `containers:list` on the
@@ -155,11 +213,11 @@ Use the bundled [Tecnativa Docker Socket Proxy](https://github.com/Tecnativa/doc
 No certificates, extra configuration files or published Docker API ports.
 Use Docker Engine with API 1.47 support (27.2 or newer) and Compose v2.
 
-1. From the repository directory, set the Ember password as described
+1. From the directory containing the full Compose file, set the Ember password as described
    under [Run](#run), then start both containers:
 
    ```sh
-   docker compose --profile discovery up -d --build
+   docker compose --profile discovery up -d
    ```
 
 2. Sign in and open **Settings → Docker connections → Add connection → Docker API**.
@@ -242,7 +300,7 @@ Test, save and scan. No Docker daemon TCP listener is required.
 
   ```sh
   SOCKET_GID=$(stat -c '%g' /var/run/docker.sock) \
-    docker compose -f compose.yaml -f compose.socket.yaml up -d --build
+    docker compose -f compose.yaml -f compose.socket.yaml up -d
   ```
 
 - **Remote Docker API** — if you already use

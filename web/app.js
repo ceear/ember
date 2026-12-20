@@ -316,6 +316,8 @@ Object.assign(de, {
   "Reset all demo changes?": "Alle Änderungen in der Demo zurücksetzen?",
 });
 const settingsIcons = {
+  updates:
+    "M4 10a8 8 0 0 1 14-4l2 3M20 4v5h-5M20 14a8 8 0 0 1-14 4l-2-3M4 20v-5h5",
   general: "M4 6h16M4 12h16M4 18h16M10 4v4M16 10v4M8 16v4",
   appearance:
     "M12 2a10 10 0 0 0 0 20c4 0-1-6 4-6 9 0 7-14-4-14M7 10h.2M10 6h.2M15 7h.2M18 11h.2",
@@ -353,6 +355,7 @@ function settingsPage(section, html, options = {}) {
   const labels = {
     general: ["General", "Language and startup view"],
     appearance: ["Appearance", "Theme and dashboard density"],
+    updates: ["Updates", "Version and releases"],
     docker: ["Docker connections", "Manage discovery sources and hosts"],
   };
   const link = (key, cls) =>
@@ -368,6 +371,7 @@ function settingsPage(section, html, options = {}) {
         t("Administration") +
         "</b>" +
         link("docker", "manageHosts") +
+        link("updates", "updatesTab") +
         btn(window.demo ? "Reset demo" : "Sign out", "logout")
       : "") +
     "</div>";
@@ -402,6 +406,7 @@ function settingsPage(section, html, options = {}) {
   $(".appearanceTab").onclick = () => settings("appearance");
   $(".settingsNav .chosen").setAttribute("aria-current", "page");
   if (s.Admin) {
+    $(".updatesTab").onclick = updatesPage;
     $(".manageHosts").onclick = () => hostsPanel();
     $(".logout").insertAdjacentHTML("afterbegin", settingIcon("logout"));
     $(".logout").onclick = async () => {
@@ -417,6 +422,100 @@ function settingsPage(section, html, options = {}) {
   }
   if (!options.home) $(".settingsBody h2").focus();
 }
+Object.assign(de, {
+  Updates: "Updates",
+  "Version and releases": "Version und Veröffentlichungen",
+  "Installed version": "Installierte Version",
+  "Latest release": "Neueste Version",
+  "Check for updates": "Nach Updates suchen",
+  "Release notes": "Versionshinweise",
+  "Update available": "Update verfügbar",
+  "Up to date": "Auf dem neuesten Stand",
+  "Checking contacts GitHub from this browser.":
+    "Bei der Prüfung kontaktiert dieser Browser GitHub.",
+  "Simulated versions only.": "Die Versionsangaben sind simuliert.",
+  "Run in your Compose directory. If you pinned a version, update EMBER_VERSION first.":
+    "Im Compose-Verzeichnis ausführen. Bei festgelegter Version zuerst EMBER_VERSION ändern.",
+  "Update check failed. Try again later.":
+    "Prüfung fehlgeschlagen. Bitte später erneut versuchen.",
+  "Development build": "Entwicklungsversion",
+});
+async function updatesPage() {
+  settingsPage(
+    "updates",
+    '<div class="box"><div class="row"><strong class="grow">' +
+      t("Installed version") +
+      '</strong><span class="installed">…</span></div><div class="row"><strong class="grow">' +
+      t("Latest release") +
+      '</strong><span class="latest">—</span></div><small>' +
+      t(
+        window.demo
+          ? "Simulated versions only."
+          : "Checking contacts GitHub from this browser.",
+      ) +
+      '</small><p class="updateStatus" role="status"></p><div class="row">' +
+      btn("Check for updates", "action checkUpdates") +
+      '<a class="releaseLink" href="https://github.com/ceear/ember/releases/latest" target="_blank" rel="noopener noreferrer">' +
+      t("Release notes") +
+      " ↗</a></div></div><h3>Docker Compose</h3><p>" +
+      t(
+        "Run in your Compose directory. If you pinned a version, update EMBER_VERSION first.",
+      ) +
+      '</p><pre class="updateCommand">docker compose pull ember\ndocker compose up -d --no-deps ember</pre>',
+  );
+  const installed = $(".installed"),
+    latest = $(".latest"),
+    check = $(".checkUpdates"),
+    status = $(".updateStatus");
+  check.disabled = true;
+  const stable = /^v\d+\.\d+\.\d+$/;
+  let current;
+  try {
+    current = window.demo
+      ? "v0.1.0"
+      : (await (await request("version")).json()).version;
+    installed.textContent = stable.test(current)
+      ? current
+      : t("Development build");
+  } catch {
+    installed.textContent = t("Connection failed");
+  }
+  check.disabled = false;
+  check.onclick = async () => {
+    check.disabled = true;
+    status.textContent = t("Checking…");
+    latest.textContent = "—";
+    try {
+      let tag = "v0.2.0";
+      if (!window.demo) {
+        const response = await fetch(
+          "https://api.github.com/repos/ceear/ember/releases/latest",
+          {
+            referrerPolicy: "no-referrer",
+            credentials: "omit",
+            signal: AbortSignal.timeout(10000),
+          },
+        );
+        if (!response.ok) throw Error();
+        tag = (await response.json()).tag_name;
+      }
+      if (!stable.test(tag)) throw Error();
+      latest.textContent = tag;
+      status.textContent = stable.test(current)
+        ? t(
+            tag.localeCompare(current, "en", { numeric: true }) > 0
+              ? "Update available"
+              : "Up to date",
+          )
+        : "";
+    } catch {
+      status.textContent = t("Update check failed. Try again later.");
+    } finally {
+      check.disabled = false;
+    }
+  };
+}
+
 function startupChoices() {
   const choices = s.Views.map((v) => ["name:" + v.Name, v.Name]);
   if (s.Admin) choices.push(["auto", t("Auto · Hosts")]);
