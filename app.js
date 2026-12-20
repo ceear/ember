@@ -4,6 +4,25 @@ const $ = (s) => document.querySelector(s),
   form = $("form"),
   search = $("header input");
 const de = {
+  Layout: "Raster",
+  Columns: "Spalten",
+  Column: "Spalte",
+  "Mobile columns": "Mobile Spalten",
+  "Row height": "Zeilenhöhe",
+  Compact: "Kompakt",
+  Large: "Groß",
+  "Content width": "Inhaltsbreite",
+  Limited: "Begrenzt",
+  "Full width": "Volle Breite",
+  Alignment: "Ausrichtung",
+  Centered: "Zentriert",
+  Left: "Links",
+  "Column gap": "Spaltenabstand",
+  "Group gap": "Gruppenabstand",
+  "Reset layout": "Raster zurücksetzen",
+  "Group widths": "Gruppenbreiten",
+  "Rename view": "Ansicht umbenennen",
+  "Column span": "Spaltenbreite",
   "Custom URL": "Eigene URL",
   "Choose icon": "Icon auswählen",
   "Selected icon": "Gewähltes Icon",
@@ -199,6 +218,7 @@ async function save(keepOpen = false) {
     s.Revision++;
     render();
   } catch {
+    dialog.close();
     message(t("Could not save. Reloading current data."));
     await load();
   } finally {
@@ -336,9 +356,195 @@ function settings() {
     }
   };
   $(".newview").onclick = () => editView(true);
-  $(".rename").hidden = !view();
-  $(".rename").onclick = () => editView(false);
+  $(".rename").onclick = layoutEditor;
 }
+// Layout changes affect presentation only. The stored slot order never depends on screen size.
+function layout() {
+  return view() ? (view().Layout ??= {}) : (s.AutoLayout ??= {});
+}
+function dimensions() {
+  const l = layout(),
+    compact = root.classList.contains("compact");
+  return {
+    x: l.ColumnGap || (compact ? 10 : 16),
+    y: l.GroupGap || (compact ? 20 : 33),
+    height: [compact ? 39 : 51, 39, 51, 66][l.Height || 0],
+  };
+}
+function applyGrid() {
+  if (!s) return;
+  const l = layout(),
+    grid = $("main");
+  root.classList.toggle("wide", !!l.Full);
+  root.classList.toggle("flush", !!l.Left);
+  const width = grid.clientWidth;
+  const { x, y, height } = dimensions();
+  const maxFit = Math.max(1, Math.floor((width + x) / (128 + x)));
+  const mobile = width <= 540;
+  const auto = width <= 335 ? 1 : width <= 735 ? 2 : width <= 950 ? 3 : 4;
+  const count = mobile
+    ? l.Mobile || Math.min(l.Columns || 2, auto)
+    : Math.min(l.Columns || auto, maxFit);
+  grid.style.setProperty("--cols", count);
+  grid.style.setProperty(
+    "--gap-x",
+    Math.min(x, Math.floor(width / count / 4)) + "px",
+  );
+  grid.style.setProperty("--gap-y", y + "px");
+  grid.style.setProperty("--service-height", height + "px");
+  for (const el of grid.querySelectorAll("section")) {
+    const span = Math.min(count, Number(el.dataset.span) || 1);
+    el.style.setProperty("--span", span);
+  }
+  const mini = form.querySelector(".mini");
+  if (mini) {
+    mini.style.setProperty("--cols", count);
+    mini.style.setProperty("--gap-x", Math.max(3, x / 4) + "px");
+    mini.style.setProperty("--gap-y", Math.max(4, y / 4) + "px");
+    mini.replaceChildren();
+    for (const el of grid.querySelectorAll("section")) {
+      const tile = document.createElement("span");
+      tile.style.gridColumn = "span " + el.style.getPropertyValue("--span");
+      tile.style.height = Math.round(height / 2) + "px";
+      mini.append(tile);
+    }
+    form.querySelector(".actual").textContent =
+      count + " " + t(count === 1 ? "Column" : "Columns");
+  }
+}
+new ResizeObserver(applyGrid).observe($("main"));
+
+function selectField(key, label, options, value) {
+  return (
+    "<label>" +
+    esc(t(label)) +
+    '<select name="' +
+    key +
+    '">' +
+    options
+      .map(
+        (option, i) =>
+          '<option value="' +
+          i +
+          '" ' +
+          (i === value ? "selected" : "") +
+          ">" +
+          esc(t(String(option))) +
+          "</option>",
+      )
+      .join("") +
+    "</select></label>"
+  );
+}
+function layoutEditor() {
+  const v = view(),
+    l = layout(),
+    { x, y } = dimensions();
+  const range = (key, name, value, max) =>
+    "<label>" +
+    t(name) +
+    " <output>" +
+    value +
+    ' px</output><input type="range" min="4" max="' +
+    max +
+    '" step="1" name="' +
+    key +
+    '" value="' +
+    value +
+    '"></label>';
+  const eight = [1, 2, 3, 4, 5, 6, 7, 8];
+  modal(
+    "Edit view",
+    '<div class="row"><strong>' +
+      esc(v?.Name || t("Auto · Hosts")) +
+      '</strong><small class="actual"></small></div><div class="mini" aria-hidden="true"></div>' +
+      "<h3>" +
+      t("Layout") +
+      '</h3><div class="layoutFields">' +
+      selectField("Columns", "Columns", ["Auto", ...eight], l.Columns || 0) +
+      selectField("Mobile", "Mobile columns", ["Auto", 1, 2], l.Mobile || 0) +
+      selectField(
+        "Height",
+        "Row height",
+        ["Auto", "Compact", "Normal", "Large"],
+        l.Height || 0,
+      ) +
+      selectField(
+        "Full",
+        "Content width",
+        ["Limited", "Full width"],
+        +!!l.Full,
+      ) +
+      selectField("Left", "Alignment", ["Centered", "Left"], +!!l.Left) +
+      '</div><div class="layoutFields gaps">' +
+      range("ColumnGap", "Column gap", x, 48) +
+      range("GroupGap", "Group gap", y, 64) +
+      "</div><small>" +
+      t("Settings apply immediately") +
+      "</small>" +
+      (v
+        ? "<details><summary>" +
+          t("Group widths") +
+          '</summary><div class="layoutFields">' +
+          v.Groups.map((g, i) =>
+            selectField(
+              "span" + i,
+              g.Name,
+              eight.map((n) => n + " ×"),
+              (g.Span || 1) - 1,
+            ),
+          ).join("") +
+          "</div></details>"
+        : "") +
+      '<div class="row">' +
+      btn("Reset layout", "resetGrid outline") +
+      (v ? btn("Rename view", "renameView") : "") +
+      "</div>",
+    null,
+    true,
+  );
+  dialog.classList.add("layoutSide");
+  applyGrid();
+  const persist = async () => {
+    form.inert = true;
+    try {
+      await save(true);
+    } finally {
+      form.inert = false;
+    }
+  };
+  function update(el) {
+    const key = el.name,
+      value = Number(el.value);
+    if (key.startsWith("span")) {
+      const i = Number(key.slice(4));
+      v.Groups[i].Span = value + 1;
+      render();
+    } else {
+      l[key] = ["Full", "Left"].includes(key) ? !!value : value;
+      if (el.type === "range")
+        el.parentNode.querySelector("output").value = value + " px";
+    }
+    applyGrid();
+  }
+  form
+    .querySelectorAll("input[type=range]")
+    .forEach((el) => (el.oninput = () => update(el)));
+  form.onchange = (e) => {
+    update(e.target);
+    persist();
+  };
+  $(".resetGrid").onclick = async () => {
+    if (v) {
+      v.Layout = {};
+      v.Groups.forEach((g) => (g.Span = 1));
+    } else s.AutoLayout = {};
+    await persist();
+    if (dialog.open) layoutEditor();
+  };
+  if (v) $(".renameView").onclick = () => editView(false);
+}
+
 function editView(create) {
   modal(
     create ? "New view" : "Edit view",
@@ -641,14 +847,21 @@ function group(g) {
   modal(
     g ? "Group" : "New group",
     input("Name", g?.Name, "text", true) +
+      selectField(
+        "Span",
+        "Column span",
+        [1, 2, 3, 4, 5, 6, 7, 8],
+        (g?.Span || 1) - 1,
+      ) +
       (g
         ? btn("←", "left") +
           btn("→", "right") +
           (view().Groups.length > 1 ? btn("Delete", "delete") : "")
         : ""),
     (data) => {
-      if (g) g.Name = data.Name;
-      else view().Groups.push({ Name: data.Name, Items: [] });
+      const values = { Name: data.Name, Span: Number(data.Span) + 1 };
+      if (g) Object.assign(g, values);
+      else view().Groups.push({ ...values, Items: [] });
       save();
     },
   );
@@ -867,6 +1080,7 @@ function render() {
   grid.replaceChildren();
   for (const g of groups) {
     const el = document.createElement("section");
+    el.dataset.span = g.Span || 1;
     el.innerHTML = "<h3>" + esc(g.Name) + "</h3>";
     if (edit) {
       el.querySelector("h3").innerHTML = btn(g.Name + " ✎");
@@ -911,6 +1125,7 @@ function render() {
     grid.insertAdjacentHTML("beforeend", btn("New group", "outline newgroup"));
     $(".newgroup").onclick = () => group();
   }
+  applyGrid();
   if (!grid.children.length || (!admin && !s.Services.length))
     grid.innerHTML =
       '<div class="empty">' +

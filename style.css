@@ -814,3 +814,98 @@ body:has(.dark) {
     height: 34px;
   }
 }
+#ember.wide {
+  max-width: none;
+}
+#ember.flush {
+  margin-inline: 0 auto;
+}
+#ember main,
+#ember.compact main {
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+  gap: var(--gap-y, 33px) var(--gap-x, 16px);
+  align-items: start;
+}
+#ember main section {
+  display: grid;
+  grid-column: span var(--span, 1);
+  grid-template-columns: repeat(var(--span, 1), minmax(0, 1fr));
+  gap: 0 var(--gap-x, 16px);
+}
+#ember main section h3 {
+  grid-column: 1/-1;
+}
+#ember main .svc,
+#ember.compact main .svc {
+  min-height: var(--service-height, 51px);
+  min-width: 0;
+}
+#ember dialog.layoutSide {
+  width: min(420px, 96vw);
+}
+#ember .layoutSide::backdrop {
+  backdrop-filter: none;
+  background: #17133114;
+}
+#ember .layoutFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px 12px;
+  margin: 12px 0 20px;
+}
+#ember .layoutFields label {
+  font-size: 13px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+#ember .layoutFields select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  font-size: 14px;
+}
+#ember .layoutFields input[type="range"] {
+  display: block;
+  padding: 0;
+  accent-color: var(--brand);
+  box-shadow: none;
+  cursor: pointer;
+  margin: 10px 0;
+}
+#ember .layoutFields output {
+  color: var(--violet);
+  font-size: 12px;
+  white-space: nowrap;
+}
+#ember .layoutSide details {
+  margin: 18px 0;
+  border-block: 1px solid var(--line);
+  padding: 14px 0;
+}
+#ember .layoutSide summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+#ember .mini {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+  gap: var(--gap-y) var(--gap-x);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 20px;
+  max-height: 144px;
+  overflow: auto;
+}
+#ember .mini span {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--brand) 24%, var(--panel));
+  border-top: 3px solid var(--brand);
+}
+#ember .actual {
+  margin-left: auto;
+}
+#ember .layoutSide .row strong {
+  overflow-wrap: anywhere;
+}
