@@ -10,3 +10,4 @@ hosts.json
 .git
 
 **/bundles/
+dist/

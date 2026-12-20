@@ -21,6 +21,8 @@ import (
 //go:embed web/*
 var assets embed.FS
 
+var version = "dev"
+
 type Service struct {
 	ID, Name, URL, Host, Description, Icon, Source string
 	Ignored, Manual, Missing                       bool
@@ -212,6 +214,8 @@ func (a *Server) api(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.Method + " " + r.URL.Path {
+	case "GET /api/version":
+		json.NewEncoder(w).Encode(map[string]string{"version": version})
 	case "POST /api/login":
 		var password string
 		if json.NewDecoder(r.Body).Decode(&password) != nil || subtle.ConstantTimeCompare([]byte(password), []byte(a.password)) != 1 {

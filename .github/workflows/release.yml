@@ -1,0 +1,77 @@
+name: Publish Docker images
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ember-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: startsWith(github.ref, 'refs/tags/v') && !github.event.release.prerelease
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build, test and export
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          ./scripts/build-release.sh "$GITHUB_REF_NAME" "$ARCH"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ember-${{ matrix.arch }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 2
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish release assets and multi-platform image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$GITHUB_REF_NAME"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          gh release view "$version" --repo "$GITHUB_REPOSITORY"
+          sha256sum *.tar.gz > SHA256SUMS
+          gh release upload "$version" *.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+          for arch in amd64 arm64; do
+            docker load -i "ember-$version-linux-$arch.tar.gz"
+            docker tag "ember:$version" "$image:$version-$arch"
+            docker push "$image:$version-$arch"
+          done
+          tags=(-t "$image:$version")
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == "$version" ]]; then
+            tags+=(-t "$image:latest")
+          fi
+          docker buildx imagetools create "${tags[@]}" "$image:$version-amd64" "$image:$version-arm64"
