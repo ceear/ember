@@ -102,3 +102,32 @@ func TestLayoutPersistence(t *testing.T) {
 		t.Fatal("accepted invalid group span")
 	}
 }
+
+func TestViewLinks(t *testing.T) {
+	a := Server{db: openDB(":memory:")}
+	defer a.db.Close()
+	s := initial()
+	s.Services = []Service{{ID: "a", Name: "App", URL: "https://app.example.org"}, {ID: "b", Name: "Other", URL: "https://other.example.org"}}
+	for _, v := range s.Views {
+		v.Groups[0].Items = []string{"", "", "a"}
+	}
+	s.Views[0].Links = map[string]string{"a": "http://192.0.2.10:8080"}
+	if !s.valid() || !a.store(s) {
+		t.Fatal("valid override rejected")
+	}
+	saved, err := a.load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved.public()
+	if saved.Views[0].Links["a"] != "http://192.0.2.10:8080" || saved.Views[1].Links["a"] != "" || saved.Services[0].URL != "https://app.example.org" || saved.Views[0].Groups[0].Items[2] != "a" {
+		t.Fatal("lost placement or default URL")
+	}
+	s.Views[0].Hidden = []string{"b"}
+	for _, links := range []map[string]string{{"missing": "https://example.org"}, {"b": "https://example.org"}, {"a": "javascript:alert(1)"}, {"a": "https://admin:secret@example.org"}} {
+		s.Views[0].Links = links
+		if s.valid() {
+			t.Fatal("invalid override accepted")
+		}
+	}
+}

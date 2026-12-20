@@ -1256,3 +1256,50 @@ body:has(.dark) {
     display: none;
   }
 }
+#ember .viewLink {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+#ember .viewLink strong {
+  color: var(--violet);
+  font-size: 13px;
+}
+#ember .slotChoices {
+  max-height: 48dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#ember .slotChoices button {
+  width: 100%;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#ember .slotChoices button > span {
+  flex: 1;
+  min-width: 0;
+}
+#ember .slotChoices button > small {
+  color: var(--violet);
+}
+#ember .resizeSlot {
+  margin-top: 14px;
+}
+#ember .cell.freeSlot {
+  color: var(--violet);
+  background: var(--soft);
+  justify-content: center;
+  text-align: center;
+  border: 1px dashed var(--line);
+  font-size: 13px;
+}
+#ember .cell.freeSlot:hover {
+  background: var(--tint);
+  border-color: var(--brand);
+}

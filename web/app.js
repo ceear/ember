@@ -87,6 +87,20 @@ const de = {
     "Speichern fehlgeschlagen. Daten werden neu geladen.",
   Add: "Hinzufügen",
   Close: "Schließen",
+  "View URL": "Ansichts-URL",
+  "Only in": "Nur in",
+  "Leave blank to use the default URL.":
+    "Leer lassen, um die Standard-URL zu verwenden.",
+  "Grid slots": "Rasterplätze",
+  "Only empty slots at the end can be removed.":
+    "Nur leere Plätze am Ende lassen sich entfernen.",
+  "Add blank slots or reduce the number to remove trailing gaps.":
+    "Leere Plätze hinzufügen oder die Anzahl reduzieren, um Lücken am Ende zu entfernen.",
+  "Choose a service": "Dienst auswählen",
+  "Search services": "Dienste suchen",
+  "Move here": "Hierher verschieben",
+  "Reserve this slot": "Platz freihalten",
+  "Remove empty slot": "Leeren Platz entfernen",
   "Free slot": "Freier Platz",
   "Auto · Hosts": "Auto · Hosts",
   Density: "Dichte",
@@ -157,6 +171,10 @@ const image = (icon) =>
         '" src="/icons/' +
         esc(icon) +
         '">';
+function viewURL(d) {
+  const links = view()?.Links;
+  return links && Object.hasOwn(links, d.ID) ? links[d.ID] : d.URL;
+}
 function item(d) {
   return (
     (d.Icon ? image(d.Icon) : '<b class="mark">' + esc(d.Name[0]) + "</b>") +
@@ -164,7 +182,7 @@ function item(d) {
     esc(d.Name) +
     (d.Missing ? " · " + t("Missing") : "") +
     "<small>" +
-    esc(d.URL.replace(/^https?:\/\//, "") || d.Host) +
+    esc(viewURL(d).replace(/^https?:\/\//, "") || d.Host) +
     "</small></span>"
   );
 }
@@ -763,6 +781,7 @@ function editView(create) {
     };
 }
 function remove(v, id) {
+  if (v.Links) delete v.Links[id];
   for (const g of v.Groups) g.Items = g.Items.map((x) => (x === id ? "" : x));
   v.Hidden = v.Hidden.filter((x) => x !== id);
 }
@@ -787,12 +806,24 @@ async function ignore(id, global) {
 function service(
   d = { ID: uid(), Icon: "", Name: "", Host: "", URL: "", Description: "" },
 ) {
+  const placement = view() && includes(view(), d.ID) ? view() : null;
   let icon = d.Icon;
   modal(
     d.Name ? "Edit service" : "Add service",
     '<div class="fields">' +
       input("Name", d.Name, "text", true) +
       input("URL", d.URL, "url", true) +
+      (placement
+        ? '<div class="viewLink"><strong>' +
+          t("Only in") +
+          " · " +
+          esc(placement.Name) +
+          "</strong>" +
+          input("View URL", placement.Links?.[d.ID] || "", "url") +
+          "<small>" +
+          t("Leave blank to use the default URL.") +
+          "</small></div>"
+        : "") +
       input("Host", d.Host) +
       input("Description", d.Description) +
       '</div><div class="picker box"><div class="row"><strong>' +
@@ -829,11 +860,24 @@ function service(
         message(t("Use an HTTP or HTTPS image URL without credentials."));
         return;
       }
+      if (placement) {
+        const link = data["View URL"].trim();
+        if (link && (!validURL(link) || !/^https?:\/\//i.test(link))) {
+          form.elements["View URL"].focus();
+          message(t("Use an HTTP or HTTPS image URL without credentials."));
+          return;
+        }
+        if (link) placement.Links = { ...placement.Links, [d.ID]: link };
+        else if (placement.Links) delete placement.Links[d.ID];
+      }
       if (!find(d.ID)) s.Services.push(d);
-      for (const k of ["Name", "Host", "URL", "Description"])
-        d[k] = data[k].trim();
+      for (const k of ["Name", "Host", "URL", "Description"]) {
+        const value = data[k].trim();
+        if (d.Source && value !== d[k]) d.Manual = true;
+        d[k] = value;
+      }
+      if (d.Source && d.Icon !== icon) d.Manual = true;
       d.Icon = icon;
-      if (d.Source) d.Manual = true;
       save();
     },
   );
@@ -1030,28 +1074,89 @@ function collection(filter = 0) {
       };
   });
 }
+function chooseSlot(g, k) {
+  const candidates = s.Services.filter(
+    (d) => pending(d) || includes(view(), d.ID),
+  );
+  const reserved = k < g.Items.length;
+  modal(
+    "Choose a service",
+    '<div class="fields">' +
+      input("Search services", "", "search") +
+      '</div><div class="slotChoices"></div>' +
+      btn(
+        reserved ? "Remove empty slot" : "Reserve this slot",
+        "outline resizeSlot",
+      ),
+  );
+  const field = form.elements["Search services"],
+    list = $(".slotChoices");
+  function draw() {
+    const term = field.value.trim().toLowerCase();
+    const matches = candidates.filter((d) =>
+      [d.Name, d.Host, viewURL(d)].join(" ").toLowerCase().includes(term),
+    );
+    list.innerHTML =
+      matches
+        .map(
+          (d) =>
+            '<button type="button" class="svc">' +
+            item(d) +
+            "<small>" +
+            t(pending(d) ? "Add" : "Move here") +
+            "</small></button>",
+        )
+        .join("") || "<p>" + t("No results") + "</p>";
+    list
+      .querySelectorAll("button")
+      .forEach((el, i) => (el.onclick = () => move(g, k, matches[i].ID)));
+  }
+  field.oninput = draw;
+  draw();
+  field.focus();
+  $(".resizeSlot").onclick = () => {
+    if (reserved) g.Items.splice(k, 1);
+    else g.Items.push("");
+    save();
+  };
+}
 function group(g) {
   modal(
     g ? "Group" : "New group",
-    input("Name", g?.Name, "text", true) +
+    '<div class="fields">' +
+      input("Name", g?.Name, "text", true) +
       selectField(
         "Span",
         "Column span",
         [1, 2, 3, 4, 5, 6, 7, 8],
         (g?.Span || 1) - 1,
       ) +
+      input("Grid slots", g?.Items.length || 0, "number", true) +
+      "<small>" +
+      t("Add blank slots or reduce the number to remove trailing gaps.") +
+      "</small></div>" +
       (g
         ? btn("←", "left") +
           btn("→", "right") +
           (view().Groups.length > 1 ? btn("Delete", "delete") : "")
         : ""),
     (data) => {
-      const values = { Name: data.Name, Span: Number(data.Span) + 1 };
+      const count = Number(data["Grid slots"]);
+      const Items = g?.Items.slice(0, count) || [];
+      if (g?.Items.slice(count).some(Boolean)) {
+        message(t("Only empty slots at the end can be removed."));
+        return;
+      }
+      while (Items.length < count) Items.push("");
+      const values = { Name: data.Name, Span: Number(data.Span) + 1, Items };
       if (g) Object.assign(g, values);
-      else view().Groups.push({ ...values, Items: [] });
+      else view().Groups.push(values);
       save();
     },
   );
+  const slots = form.elements["Grid slots"];
+  slots.min = 0;
+  slots.max = Math.max(500, g?.Items.length || 0);
   if (!g) return;
   const groups = view().Groups,
     i = groups.indexOf(g);
@@ -1069,6 +1174,7 @@ function group(g) {
   if ($(".delete"))
     $(".delete").onclick = async () => {
       if (await message(t("Remove group?"), "Delete")) {
+        if (view().Links) for (const id of g.Items) delete view().Links[id];
         groups.splice(i, 1);
         save();
       }
@@ -1111,14 +1217,16 @@ function target(el, apply) {
     }
   };
 }
-function move(g, k) {
-  const id = selected;
+function move(g, k, id = selected) {
   if (g.Items[k] === id) {
     select("");
     return;
   }
-  remove(view(), id);
-  if (!g.Items[k]) g.Items[k] = id;
+  const origin = view().Groups.find((group) => group.Items.includes(id));
+  if (origin) {
+    origin.Items[origin.Items.indexOf(id)] = g.Items[k] || "";
+    g.Items[k] = id;
+  } else if (!g.Items[k]) g.Items[k] = id;
   else g.Items.splice(k, 0, id);
   save();
 }
@@ -1298,7 +1406,7 @@ function render() {
       }),
   );
   const matches = (d) =>
-    [d.Name, d.URL, d.Host, d.Description]
+    [d.Name, viewURL(d), d.Host, d.Description]
       .join(" ")
       .toLowerCase()
       .includes(search.value.trim().toLowerCase());
@@ -1373,7 +1481,7 @@ function render() {
       b.dataset.pos = k;
       if (d) {
         b.innerHTML = item(d);
-        b.title = d.Description || d.URL;
+        b.title = d.Description || viewURL(d);
         if (edit) {
           b.dataset.id = id;
           if (v) source(b);
@@ -1381,11 +1489,17 @@ function render() {
             if (!selected) service(d);
           };
         } else {
-          b.href = d.URL;
+          b.href = viewURL(d);
           b.target = "_blank";
           b.rel = "noopener noreferrer";
         }
-      } else if (edit) b.textContent = "＋ " + t("Free slot");
+      } else if (edit) {
+        b.textContent = "＋ " + t("Free slot");
+        b.classList.add("freeSlot");
+        b.onclick = () => {
+          if (!selected) chooseSlot(g, k);
+        };
+      }
       el.append(b);
     });
     if (admin && v)

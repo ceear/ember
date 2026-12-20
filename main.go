@@ -44,6 +44,7 @@ type Group struct {
 	Items []string
 }
 type View struct {
+	Links  map[string]string `json:",omitempty"`
 	Layout Layout
 	Name   string
 	Groups []Group
@@ -107,7 +108,8 @@ func (s State) valid() bool {
 			return true
 		}
 		for _, id := range v.Hidden {
-			if !claim(id) {
+			_, linked := v.Links[id]
+			if linked || !claim(id) {
 				return false
 			}
 		}
@@ -119,6 +121,11 @@ func (s State) valid() bool {
 				if id != "" && !claim(id) {
 					return false
 				}
+			}
+		}
+		for id, link := range v.Links {
+			if !seen[id] || !webURL(link) {
+				return false
 			}
 		}
 	}

@@ -88,6 +88,35 @@ The services inside the group fill those columns in their existing order.
 Narrow screens temporarily limit spans and column counts. **Reset layout**
 restores default dimensions without moving or deleting services.
 
+### Place services in specific slots
+
+Choose **Edit → Edit services** in a manual view. Select a group heading
+to set **Grid slots**. For example, a group spanning two columns with
+six slots has three rows when both columns fit. Reducing the slot count
+only removes empty slots at the end. Move any services out of those
+slots first.
+
+- Select **Free slot** to search for a pending service or move one
+  already in this view. The extra slot at the end can be reserved.
+- Drag a placed service onto another to swap them, or onto an empty
+  slot to leave a gap behind. Dropping a pending service on an occupied
+  slot inserts it before the existing service.
+- Choose **Remove empty slot** to close a gap. Later slots move up.
+  Changes affect only this view.
+
+### Use a different link in each view
+
+Choose **Edit → Edit services**, then select a placed service. **URL**
+is the shared default. **View URL** overrides it only in the named view.
+Leave it empty to use the default again. Both fields accept HTTP or HTTPS
+links without credentials. Links in manual views are visible to LAN readers.
+
+For example, set the default to `https://proxmox.example.org` and the
+Hosts view override to `https://192.0.2.11:8006`. The service stays a
+single inventory record. Moving it within Hosts preserves the override.
+Removing it from Hosts clears that override. **Auto · Hosts** always
+uses the shared default.
+
 ## Docker discovery
 
 ### Already using Arcane Manager?
@@ -264,5 +293,5 @@ to start over. Do not enter private data.
 ## Early development
 
 SQLite stores a revision-checked dashboard document. Stale edits are rejected.
-Advanced free-grid resizing, per-placement URL variants, Zoraxy, registry
-metadata and backup management are pending.
+Freeform tile resizing, Zoraxy integration, registry metadata and backup
+management are pending.
