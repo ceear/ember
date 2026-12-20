@@ -1,0 +1,10 @@
+/ember
+*.db*
+.env
+hosts.json
+/data/
+/cache/
+/certs/
+*.key
+*.pem
+.git

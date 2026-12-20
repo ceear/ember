@@ -1,0 +1,14 @@
+services:
+  ember:
+    build: .
+    environment:
+      EMBER_PASSWORD: ${EMBER_PASSWORD:?Set a strong administrator password}
+    ports:
+      - "8080:8080"
+    volumes:
+      - ember-data:/data
+      # - ./hosts.json:/data/hosts.json:ro
+      # - ./certs:/certs:ro
+    restart: unless-stopped
+volumes:
+  ember-data:

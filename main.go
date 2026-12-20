@@ -1,0 +1,265 @@
+package main
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	"database/sql"
+	"embed"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	_ "github.com/mattn/go-sqlite3"
+)
+
+//go:embed web/*
+var assets embed.FS
+
+type Service struct {
+	ID, Name, URL, Host, Description, Icon, Source string
+	Ignored, Manual, Missing                       bool
+}
+type Group struct {
+	Name  string
+	Items []string
+}
+type View struct {
+	Name   string
+	Groups []Group
+	Hidden []string
+}
+type State struct {
+	Revision      int
+	Services      []Service
+	Views         []View
+	Dark, Compact bool
+}
+type Server struct {
+	db       *sql.DB
+	password string
+	mu       sync.Mutex
+	sessions map[string]time.Time
+}
+
+func initial() State {
+	return State{Services: []Service{}, Views: []View{
+		{"Applications", []Group{{"System", []string{}}, {"Monitoring", []string{}}, {"Files", []string{}}, {"Media", []string{}}}, []string{}},
+		{"Hosts", []Group{{"Home lab", []string{}}}, []string{}},
+	}}
+}
+func webURL(raw string) bool {
+	u, e := url.Parse(raw)
+	return e == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil
+}
+func (s State) valid() bool {
+	if len(s.Views) == 0 || s.Services == nil {
+		return false
+	}
+	ids := map[string]bool{}
+	for _, d := range s.Services {
+		if d.ID == "" || ids[d.ID] || strings.TrimSpace(d.Name) == "" || !(webURL(d.URL) || d.Source != "" && d.URL == "") {
+			return false
+		}
+		ids[d.ID] = true
+	}
+	for _, d := range s.Services {
+		if d.Ignored {
+			delete(ids, d.ID)
+		}
+	}
+	for _, v := range s.Views {
+		if v.Name == "" || len(v.Groups) == 0 || v.Hidden == nil {
+			return false
+		}
+		seen := map[string]bool{}
+		claim := func(id string) bool {
+			if !ids[id] || seen[id] {
+				return false
+			}
+			seen[id] = true
+			return true
+		}
+		for _, id := range v.Hidden {
+			if !claim(id) {
+				return false
+			}
+		}
+		for _, g := range v.Groups {
+			if g.Items == nil || g.Name == "" {
+				return false
+			}
+			for _, id := range g.Items {
+				if id != "" && !claim(id) {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+func (s *State) public() {
+	visible := map[string]bool{}
+	for i, v := range s.Views {
+		s.Views[i].Hidden = []string{}
+		for _, g := range v.Groups {
+			for _, id := range g.Items {
+				visible[id] = true
+			}
+		}
+	}
+	out := []Service{}
+	for _, d := range s.Services {
+		if visible[d.ID] && !d.Ignored {
+			d.Source = ""
+			out = append(out, d)
+		}
+	}
+	s.Services = out
+}
+func openDB(path string) *sql.DB {
+	db, e := sql.Open("sqlite3", path)
+	must(e)
+	db.SetMaxOpenConns(1)
+	_, e = db.Exec("CREATE TABLE IF NOT EXISTS dashboard(id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data)))")
+	must(e)
+	b, _ := json.Marshal(initial())
+	_, e = db.Exec("INSERT OR IGNORE INTO dashboard VALUES(1,0,?)", string(b))
+	must(e)
+	return db
+}
+func must(e error) {
+	if e != nil {
+		log.Fatal(e)
+	}
+}
+func (a *Server) load() (State, error) {
+	var s State
+	var raw string
+	e := a.db.QueryRow("SELECT data FROM dashboard WHERE id=1").Scan(&raw)
+	if e == nil {
+		e = json.Unmarshal([]byte(raw), &s)
+	}
+	return s, e
+}
+
+// Compare revisions to avoid overwriting changes from another tab or discovery.
+func (a *Server) store(s State) bool {
+	s.Revision++
+	b, _ := json.Marshal(s)
+	r, e := a.db.Exec("UPDATE dashboard SET data=?,revision=? WHERE id=1 AND revision=?", string(b), s.Revision, s.Revision-1)
+	if e != nil {
+		log.Print(e)
+		return false
+	}
+	n, e := r.RowsAffected()
+	return e == nil && n == 1
+}
+func (a *Server) api(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
+	if r.Method != "GET" && r.Header.Get("X-Ember") != "1" {
+		w.WriteHeader(403)
+		return
+	}
+	cookie, _ := r.Cookie("ember")
+	a.mu.Lock()
+	admin := cookie != nil && time.Now().Before(a.sessions[cookie.Value])
+	a.mu.Unlock()
+	switch r.Method + " " + r.URL.Path {
+	case "POST /api/login":
+		var password string
+		if json.NewDecoder(r.Body).Decode(&password) != nil || subtle.ConstantTimeCompare([]byte(password), []byte(a.password)) != 1 {
+			time.Sleep(time.Second)
+			w.WriteHeader(401)
+			return
+		}
+		key := rand.Text()
+		a.mu.Lock()
+		for k, t := range a.sessions {
+			if time.Now().After(t) {
+				delete(a.sessions, k)
+			}
+		}
+		a.sessions[key] = time.Now().Add(8 * time.Hour)
+		a.mu.Unlock()
+		http.SetCookie(w, &http.Cookie{Name: "ember", Value: key, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"})
+	case "POST /api/logout":
+		if cookie != nil {
+			a.mu.Lock()
+			delete(a.sessions, cookie.Value)
+			a.mu.Unlock()
+		}
+	case "GET /api/state":
+		s, e := a.load()
+		if e != nil {
+			w.WriteHeader(500)
+			return
+		}
+		if !admin {
+			s.public()
+		}
+		json.NewEncoder(w).Encode(struct {
+			State
+			Admin bool
+		}{s, admin})
+	case "POST /api/scan":
+		if !admin {
+			w.WriteHeader(403)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain")
+		fmt.Fprint(w, a.scan())
+	case "PUT /api/state":
+		if !admin {
+			w.WriteHeader(403)
+			return
+		}
+		var s State
+		if json.NewDecoder(r.Body).Decode(&s) != nil || !s.valid() {
+			w.WriteHeader(400)
+			return
+		}
+		if !a.store(s) {
+			w.WriteHeader(409)
+			return
+		}
+	default:
+		w.WriteHeader(404)
+	}
+}
+func main() {
+	pass := os.Getenv("EMBER_PASSWORD")
+	if len(pass) < 12 {
+		log.Fatal("Set EMBER_PASSWORD to at least 12 characters")
+	}
+	db := openDB("ember.db")
+	a := &Server{db: db, password: pass, sessions: map[string]time.Time{}}
+	go a.poll()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /icons/", icons())
+	mux.HandleFunc("/api/", a.api)
+	mux.Handle("/", http.FileServer(http.FS(assets)))
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		if r.URL.Path == "/" {
+			http.Redirect(w, r, "/web/", 302)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+	addr := os.Getenv("EMBER_ADDR")
+	if addr == "" {
+		addr = ":8080"
+	}
+	fmt.Println("Ember listening on", addr)
+	must((&http.Server{Addr: addr, Handler: http.NewCrossOriginProtection().Handler(handler), ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second}).ListenAndServe())
+}
