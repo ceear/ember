@@ -6,7 +6,7 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ember-data:/data
+      - ${EMBER_DATA:-ember-data}:/data
     restart: unless-stopped
 
   socket-proxy:

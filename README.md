@@ -7,7 +7,7 @@ and compact and regular layouts are available.
 ## Run
 
 Use the prebuilt Linux image for AMD64 or ARM64 with Docker Compose v2.
-Download [compose.yaml](https://github.com/ceear/ember/releases/latest/download/compose.yaml)
+Download [compose.yaml](https://raw.githubusercontent.com/ceear/ember/main/compose.yaml)
 into a directory named `ember` or paste the following minimal stack into
 Arcane. The downloadable file also includes the optional Tecnativa profile.
 
@@ -20,7 +20,7 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ember-data:/data
+      - ${EMBER_DATA:-ember-data}:/data
     restart: unless-stopped
 
 volumes:
@@ -43,6 +43,75 @@ trusted network. Public viewers can see placed services and their links.
 Use HTTPS for login where available. To discover services via Arcane,
 follow [Docker discovery](#docker-discovery). No socket mount is required.
 
+## Store data on the Docker host
+
+Ember v0.1.0 already supports a bind mount. The [current Compose file](compose.yaml)
+uses the named volume `ember-data` by default. To use a host directory, set
+`EMBER_DATA=/opt/ember/data` in Arcane's stack environment or your local
+`.env`. Use an absolute path on the Docker host that runs Ember. This can be
+a different machine from Arcane Manager. Choose local storage that supports
+SQLite file locking.
+
+For a **fresh installation** on standard Linux Docker, create the directory
+on that machine before deploying. The image runs as UID/GID 65532.
+
+```sh
+sudo install -d -m 0700 -o 65532 -g 65532 /opt/ember/data
+```
+
+With rootless Docker or user namespace remapping, use the host IDs
+mapped to container UID/GID 65532 instead. The directory must be writable
+by the container user. Keep it private.
+
+If you use the original v0.1.0 Compose file or an existing Arcane stack,
+replace the old `ember-data:/data` line with
+`${EMBER_DATA:-ember-data}:/data` first. You can also use a fixed path
+directly in the service:
+
+```yaml
+    volumes:
+      - /opt/ember/data:/data
+```
+
+Mount the entire directory so SQLite can create journal files alongside
+the database. The database and shared settings use the same file.
+
+| Location | Contents |
+| --- | --- |
+| `/data/ember.db` | Services, views, placements, layouts, shared theme and density, connections, credentials and scan status |
+| `/data/cache/` | Downloaded icons, recreated on demand |
+| `/data/hosts.json` | Optional file-managed connections, read-only in the UI |
+| Stack environment | `EMBER_PASSWORD`, image version and mount path |
+| Browser | Language, startup and last view, guest appearance preferences |
+
+### Move an existing named volume to a bind mount
+
+An empty directory starts a new dashboard. Migrate before changing the mount.
+Run these Bash commands on standard Linux Docker in the existing Compose
+project **with the original
+volume still configured**. Use a new, empty destination. With Arcane, stop
+the existing Ember container and use `docker cp CONTAINER:/data/. ...` with
+its actual name or ID in place of `docker compose cp`.
+
+```bash
+(
+set -eo pipefail
+sudo mkdir -p /opt/ember
+sudo mkdir -m 0700 /opt/ember/data
+docker compose stop ember
+docker compose cp ember:/data/. - | sudo tar -x -C /opt/ember/data
+sudo test -s /opt/ember/data/ember.db
+sudo chown -R 65532:65532 /opt/ember/data
+)
+```
+
+Now configure the bind mount, then redeploy the stack or run
+`docker compose up -d --no-deps ember`. Check the existing views and
+connections. Keep the old volume until verified. To revert, restore the
+previous mount and redeploy. Changes made after the copy are independent.
+Keep any separately mounted configuration and certificates in place.
+Protect the database, stack secrets and backups.
+
 ## Releases and updates
 
 [Releases](https://github.com/ceear/ember/releases) include versioned images,
@@ -53,7 +122,7 @@ Open **Settings → Updates** as an administrator. **Check for updates**
 contacts the GitHub Releases API from your browser only when clicked.
 Review the release notes before upgrading. No automatic restart occurs.
 
-Keep the same Compose project name and the `ember-data` volume. Before
+Keep the same Compose project name and the same data mount. Before
 updating, back up SQLite in the project directory:
 
 ```sh
