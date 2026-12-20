@@ -47,6 +47,11 @@ jobs:
       contents: write
       packages: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: compose.yaml
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
@@ -64,7 +69,7 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           gh release view "$version" --repo "$GITHUB_REPOSITORY"
           sha256sum *.tar.gz > SHA256SUMS
-          gh release upload "$version" *.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$version" compose.yaml *.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
           for arch in amd64 arm64; do
             docker load -i "ember-$version-linux-$arch.tar.gz"
             docker tag "ember:$version" "$image:$version-$arch"
