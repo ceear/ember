@@ -7,7 +7,7 @@ import sys
 root = Path(__file__).resolve().parents[1]
 dest = Path(sys.argv[1])
 dest.mkdir(parents=True, exist_ok=True)
-for name in ["style.css", "app.js", "icons.json", "favicon.svg"]:
+for name in ["style.css", "app.js", "hosts.js", "icons.json", "favicon.svg"]:
     shutil.copy(root / "web" / name, dest / name)
 shutil.copy(root / "demo/demo.js", dest)
 html = (root / "web/index.html").read_text()

@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
+
 	"net"
 	"net/http"
 	"os"
@@ -17,7 +17,10 @@ import (
 	"time"
 )
 
-type Host struct{ Name, Endpoint, Address, CA, Cert, Key string }
+type Host struct {
+	Name, Endpoint, Address, CA, Cert, Key string
+	inline                                 bool
+}
 type Container struct {
 	Names  []string
 	Image  string
@@ -87,13 +90,17 @@ func candidate(h Host, c Container) Service {
 	}
 	return d
 }
-func discover(h Host) ([]Service, error) {
+func hostTLS(h Host) (*tls.Config, error) {
 	if !strings.HasPrefix(h.Endpoint, "https://") || h.Address == "" || h.Name == "" {
 		return nil, fmt.Errorf("invalid Docker host")
 	}
 	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
 	if h.CA != "" {
-		b, e := os.ReadFile(h.CA)
+		var e error
+		b := []byte(h.CA)
+		if !h.inline {
+			b, e = os.ReadFile(h.CA)
+		}
 		if e != nil {
 			return nil, e
 		}
@@ -103,11 +110,24 @@ func discover(h Host) ([]Service, error) {
 		}
 	}
 	if h.Cert != "" || h.Key != "" {
-		pair, e := tls.LoadX509KeyPair(h.Cert, h.Key)
+		var pair tls.Certificate
+		var e error
+		if h.inline {
+			pair, e = tls.X509KeyPair([]byte(h.Cert), []byte(h.Key))
+		} else {
+			pair, e = tls.LoadX509KeyPair(h.Cert, h.Key)
+		}
 		if e != nil {
 			return nil, e
 		}
 		cfg.Certificates = []tls.Certificate{pair}
+	}
+	return cfg, nil
+}
+func discover(h Host) ([]Service, error) {
+	cfg, err := hostTLS(h)
+	if err != nil {
+		return nil, err
 	}
 	client := http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: cfg, DisableKeepAlives: true}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, e := client.Get(strings.TrimRight(h.Endpoint, "/") + "/containers/json?all=1")
@@ -121,6 +141,9 @@ func discover(h Host) ([]Service, error) {
 	var containers []Container
 	if e = json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(&containers); e != nil {
 		return nil, e
+	}
+	if containers == nil {
+		return nil, fmt.Errorf("empty Docker response")
 	}
 	var out []Service
 	for _, c := range containers {
@@ -161,42 +184,5 @@ func merge(s *State, h Host, items []Service) {
 		if strings.HasPrefix(d.Source, h.Name+"/") && !found[d.Source] {
 			s.Services[i].Missing = true
 		}
-	}
-}
-func (a *Server) scan() string {
-	data, e := os.ReadFile("hosts.json")
-	if e != nil {
-		return "No Docker hosts configured"
-	}
-	var hosts []Host
-	if json.Unmarshal(data, &hosts) != nil {
-		return "Invalid hosts.json"
-	}
-	var report []string
-	for _, h := range hosts {
-		items, err := discover(h)
-		if err != nil {
-			log.Print(err)
-			report = append(report, h.Name+": unavailable")
-			continue
-		}
-		s, err := a.load()
-		if err != nil {
-			return "Database error"
-		}
-		before, _ := json.Marshal(s)
-		merge(&s, h, items)
-		after, _ := json.Marshal(s)
-		if string(before) != string(after) && (!s.valid() || !a.store(s)) {
-			return "Conflict. Retry scan."
-		}
-		report = append(report, fmt.Sprintf("%s: %d", h.Name, len(items)))
-	}
-	return strings.Join(report, "\n")
-}
-func (a *Server) poll() {
-	for {
-		a.scan()
-		time.Sleep(5 * time.Minute)
 	}
 }

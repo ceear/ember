@@ -956,3 +956,60 @@ body:has(.dark) {
   stroke-width: 1.75;
   stroke-linecap: round;
 }
+#ember .hostCard {
+  overflow-wrap: anywhere;
+}
+#ember .hostCard strong {
+  font-size: 16px;
+}
+#ember .hostStatus {
+  font-size: 12px;
+  background: var(--soft);
+  color: var(--muted);
+  margin-left: auto;
+  border-radius: 20px;
+  padding: 4px 10px;
+}
+#ember .hostStatus.ok {
+  background: #daf6e9;
+  color: #12573a;
+}
+#ember .hostStatus.failed {
+  background: #ffe5e2;
+  color: #8c2924;
+}
+#ember .hostStats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 12px 14px;
+  gap: 12px;
+  margin: 14px 0;
+  border-radius: 10px;
+  background: var(--soft);
+  font-weight: 550;
+}
+#ember .hostCard .row:last-child {
+  margin: 14px 0 0;
+}
+#ember .hostNote {
+  color: var(--violet);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#ember .hostNote:empty {
+  display: none;
+}
+#ember .removeHost {
+  color: var(--violet);
+  margin-left: auto;
+}
+#ember .fields input[type="file"] {
+  font-size: 12px;
+}
+#ember .fields input[type="file"]::file-selector-button {
+  border: 0;
+  background: var(--tint);
+  color: var(--violet);
+  padding: 6px;
+  border-radius: 6px;
+}

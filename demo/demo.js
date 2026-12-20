@@ -83,6 +83,9 @@ const sample = {
 };
 window.demo = {
   request(path, body) {
+    if (path.startsWith("hosts")) return simulateHosts(path, body);
+    if (path === "logout") localStorage.removeItem("ember.hosts");
+
     if (path === "logout") localStorage.removeItem("ember.sample");
     if (path === "state" && body)
       localStorage.setItem("ember.sample", JSON.stringify(body));
@@ -130,8 +133,51 @@ document.addEventListener("DOMContentLoaded", () => {
   reset.ariaLabel = reset.title;
   reset.onclick = () => {
     localStorage.removeItem("ember.sample");
+    localStorage.removeItem("ember.hosts");
     sessionStorage.removeItem("view");
     location.reload();
   };
   document.querySelector(".logo small").replaceWith(reset);
 });
+
+// No network access or credential fields in the static host manager.
+function simulateHosts(path, body) {
+  const now = Math.floor(Date.now() / 1000);
+  const hosts =
+    JSON.parse(localStorage.getItem("ember.hosts") || "null") ??
+    machines
+      .slice(0, 2)
+      .map((Name, i) => ({
+        Name,
+        Endpoint: "https://node-" + (i + 1) + ".example.org:2376",
+        Address: "192.0.2." + (11 + i),
+        Minutes: 5,
+        Count: services.filter((d) => d.Host === Name).length,
+        Success: now - 120,
+        Version: String(i + 1),
+      }));
+  if (path === "hosts") {
+    localStorage.setItem("ember.hosts", JSON.stringify(hosts));
+    return Response.json(hosts);
+  }
+  const { Name, Address, Endpoint, Minutes, Version } = body;
+  const i = hosts.findIndex((h) => h.Name === Name);
+  if (i >= 0 && hosts[i].Version !== Version) throw Error("409");
+  const Count = hosts[i]?.Count ?? 3;
+  if (path === "hosts/test") return Response.json({ Count });
+  if (path === "hosts/scan") Object.assign(hosts[i], { Count, Success: now });
+  if (path === "hosts/delete") hosts.splice(i, 1);
+  if (path === "hosts/save") {
+    const entry = {
+      Name,
+      Address,
+      Endpoint,
+      Minutes,
+      Version: String(Date.now()),
+    };
+    if (i < 0) hosts.push(entry);
+    else Object.assign(hosts[i], entry);
+  }
+  localStorage.setItem("ember.hosts", JSON.stringify(hosts));
+  return Response.json({ Count, Success: now });
+}

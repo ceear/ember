@@ -207,6 +207,49 @@ services:
 
 ### 4. Configure the central Ember instance
 
+Choose one method per host. The browser method uses the regular Compose
+file. Existing file-managed connections still work alongside it. Each
+name must be unique across both sources and stays fixed to preserve
+service identities.
+
+#### Option A — Settings → Docker hosts (recommended)
+
+1. Start Ember with the regular [Run](#run) instructions. If the certificate
+   bundles are on a different machine, transfer only the relevant
+   `client/` directory securely to your administrative workstation.
+2. Open Ember over HTTPS or localhost. Set your reverse proxy to overwrite
+   `X-Forwarded-Proto` with the actual protocol and block direct access to
+   the backend. For a local-only SSH tunnel, forward a free port such as
+   `ssh -N -L 18080:127.0.0.1:8080 admin@192.0.2.10` and open
+   `http://localhost:18080`.
+3. Sign in, open **Settings → Docker hosts → Add host**, and enter:
+   - **Name** — `node-a` (stable identifier).
+   - **Proxy endpoint** — `https://192.0.2.11:2376` using the certificate IP.
+   - **Service address** — `192.0.2.11` or the DNS name your browser can
+     reach. This address is used to construct links to published ports.
+   - **Scan interval** — manual only, 1, 5, 15, 30 or 60 minutes.
+4. Select `ca.crt`, `client.crt` and `client.key` from
+   `deploy/docker-proxy/bundles/node-a/client/`. Each file must be PEM
+   and at most 64 KiB. Use the unencrypted client key from the helper.
+5. Choose **Test connection**. It checks the proxy and shows a count
+   without importing services. Choose **Save**, then **Scan now**.
+6. Repeat for node-b. Skip option B and continue to step 5.
+
+**Protect the database.** Uploaded credentials are stored in a separate
+table inside `ember.db` without application-level encryption. Ember sets
+the file mode to 0600. Protect its volume and encrypt backups. Host
+management requires an admin session. The API never sends stored key
+material back to the browser. For externally managed keys use option B.
+
+To change an interval or address, choose **Edit** and leave all three
+file fields empty. To rotate credentials, replace all three files together
+after updating the remote proxy and retest. **Delete** stops future scans
+and removes the connection. Existing services and placements are kept.
+Deleting a record cannot revoke previously issued certificates. Replace
+the proxy trust bundle if a key may have leaked.
+
+#### Option B — read-only hosts.json and certificate mounts
+
 On the Ember machine, prepare the read-only credentials and host list.
 Adjust the loop for a single host. Keep the host names stable and unique
 without slashes. The client credentials are readable by the Ember container
@@ -282,9 +325,12 @@ docker compose -f compose.yaml -f compose.discovery.yaml logs --tail=50 ember
 
 ### 5. Verify the dashboard
 
-Sign in, open **Settings → Scan Docker**, and check the count for each
-host. Ember scans on startup and every five minutes. Reload the page after
-background scans. **Auto · Hosts** groups web services by host. Drag new
+Sign in, open **Settings → Docker hosts** and choose **Scan all** or
+**Scan now** on one host. Check the last successful scan and container
+count. File-managed hosts use a five-minute interval. Browser-managed
+hosts use their selected interval. The scheduler checks for due scans
+every 15 seconds. Use **Refresh** for current host status and reload
+the dashboard after background scans. **Auto · Hosts** groups web services by host. Drag new
 services from **Pending** to a group in each manual view or ignore them.
 Containers without a recognized URL remain in **Collection → Pending**
 with an **Inventory only** label. Edit one to add its URL.
@@ -303,7 +349,8 @@ services:
 
 Recreate that application after changing labels. Manually edited service
 fields are preserved. Failed scans retain existing data. The static Pages
-demo does not connect to Docker.
+demo simulates host management and scans locally. It never accepts
+certificate uploads or connects to your Docker hosts.
 
 ### Maintenance and troubleshooting
 
@@ -316,12 +363,12 @@ demo does not connect to Docker.
 - **502 or permission denied:** verify the socket group in `.env` against
   `stat -c '%g' /var/run/docker.sock`. Recreate the proxy after a socket
   replacement. Check UID/GID mappings and SELinux policy where applicable.
-- **Adding a host:** repeat steps 2–4 with a new bundle, append its JSON
+- **Adding a file-managed host:** repeat steps 2–4 with a new bundle, append its JSON
   entry and recreate Ember with both Compose files and `--force-recreate`
   to pick up replaced bind-mounted files.
 - **Updates:** on each remote host run `docker compose pull` followed by
   `docker compose up -d`. Recheck connectivity after upgrades.
-- **Rotation:** leaf certificates expire after 365 days. Inspect with
+- **File-based rotation:** leaf certificates expire after 365 days. Inspect with
   `openssl x509 -in certs/node-a/client.crt -noout -enddate`. Before expiry,
   after an IP change or after suspected compromise, issue a fresh bundle
   with a new directory ID. Replace the server and client files together,
@@ -341,4 +388,4 @@ to start over. Do not enter private data.
 
 SQLite stores a revision-checked dashboard document. Stale edits are rejected.
 Advanced free-grid resizing, per-placement URL variants, Zoraxy, registry
-metadata, browser-based host configuration and backup management are pending.
+metadata and backup management are pending.

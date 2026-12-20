@@ -57,6 +57,7 @@ type State struct {
 	Dark, Compact bool
 }
 type Server struct {
+	hostMu   sync.Mutex
 	db       *sql.DB
 	password string
 	mu       sync.Mutex
@@ -146,6 +147,9 @@ func openDB(path string) *sql.DB {
 	db, e := sql.Open("sqlite3", path)
 	must(e)
 	db.SetMaxOpenConns(1)
+	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS docker_hosts(name TEXT PRIMARY KEY, config TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS scan_status(name TEXT PRIMARY KEY, status TEXT NOT NULL);`)
+	must(err)
 	_, e = db.Exec("CREATE TABLE IF NOT EXISTS dashboard(id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data)))")
 	must(e)
 	b, _ := json.Marshal(initial())
@@ -192,6 +196,14 @@ func (a *Server) api(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	admin := cookie != nil && time.Now().Before(a.sessions[cookie.Value])
 	a.mu.Unlock()
+	if strings.HasPrefix(r.URL.Path, "/api/hosts") {
+		if !admin {
+			w.WriteHeader(403)
+			return
+		}
+		a.hostAPI(w, r)
+		return
+	}
 	switch r.Method + " " + r.URL.Path {
 	case "POST /api/login":
 		var password string
@@ -235,7 +247,7 @@ func (a *Server) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain")
-		fmt.Fprint(w, a.scan())
+		fmt.Fprint(w, a.scan(false))
 	case "PUT /api/state":
 		if !admin {
 			w.WriteHeader(403)
@@ -259,6 +271,10 @@ func main() {
 	if len(pass) < 12 {
 		log.Fatal("Set EMBER_PASSWORD to at least 12 characters")
 	}
+	file, e := os.OpenFile("ember.db", os.O_CREATE|os.O_RDWR, 0600)
+	must(e)
+	must(file.Chmod(0600))
+	must(file.Close())
 	db := openDB("ember.db")
 	a := &Server{db: db, password: pass, sessions: map[string]time.Time{}}
 	go a.poll()
