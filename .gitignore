@@ -7,3 +7,5 @@ hosts.json
 /certs/
 *.key
 *.pem
+
+/deploy/docker-proxy/bundles/

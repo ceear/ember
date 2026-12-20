@@ -1,0 +1,5 @@
+services:
+  ember:
+    volumes:
+      - ./hosts.json:/data/hosts.json:ro
+      - ./certs:/certs:ro

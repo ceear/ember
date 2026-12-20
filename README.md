@@ -63,30 +63,271 @@ restores default dimensions without moving or deleting services.
 
 ## Optional Docker discovery
 
-Mount a local JSON array at /data/hosts.json and certificates under /certs
-using the commented Compose mounts. Make files readable by UID 65532.
-Use unique stable host names without slashes. Example:
+### Recommended setup
+
+Run one **NGINX Alpine socket proxy per Docker host**, with mutual TLS
+(mTLS) between Ember and each proxy. This works independently of Traefik
+and Zoraxy. Only the proxy has the local Docker socket. Ember needs just
+one request, including stopped containers:
+
+```text
+Ember ─── HTTPS + client certificate ───► node-a:2376 ───► local Docker socket
+      └── HTTPS + client certificate ───► node-b:2376 ───► local Docker socket
+          GET /containers/json?all=1
+```
+
+The [NGINX configuration](deploy/docker-proxy/nginx.conf) checks the
+client certificate, HTTP method and exact request URI. It forwards a fixed
+`GET /v1.47/containers/json?all=1` with no client headers or body. This
+avoids granting access to container logs, inspect, exec or other APIs.
+
+**Trust boundary.** A socket mounted with `:ro` can still send write requests.
+NGINX enforces the request policy. A compromised proxy with socket access
+could control its host. Keep it patched. Container lists can include labels,
+commands and other sensitive metadata. Never store secrets in labels.
+Bind only to a private interface, restrict TCP 2376 to the Ember host with
+a Docker-aware firewall or network ACL, and verify that restriction from
+another machine. Docker port publishing may bypass ordinary UFW rules.
+Do not expose the port to the internet or enable Docker TCP listeners.
+
+### 1. Prepare the machines
+
+This example assumes Linux, rootful Docker Engine without UID remapping,
+Compose v2, SSH, OpenSSL 3 and a user with Docker access. Run commands on
+the Ember machine from the repository root unless marked otherwise.
+For a fresh installation, clone the repository first:
+
+```sh
+git clone https://github.com/ceear/ember.git
+cd ember
+```
+
+Choose stable addresses and replace **both example IPs** throughout the
+instructions and JSON. These are reserved documentation addresses.
+
+| Machine | Example address | Role |
+| --- | --- | --- |
+| Ember | 192.0.2.10 | Dashboard and discovery client |
+| node-a | 192.0.2.11 | Docker host and proxy |
+| node-b | 192.0.2.12 | Optional second host and proxy |
+
+On each Docker host, check the socket, free port and supported API range:
+
+```sh
+test -S /var/run/docker.sock && stat -c '%A %u:%g' /var/run/docker.sock
+docker version --format '{{.Server.MinAPIVersion}} to {{.Server.APIVersion}}'
+docker compose version
+ss -ltn 'sport = :2376'
+```
+
+The socket group needs read/write access. Leave its permissions intact.
+The example uses [Docker API 1.47](https://docs.docker.com/reference/api/engine/)
+(Engine 27.2 or newer with 1.47 in its supported range). If needed, adjust
+only the upstream version in `deploy/docker-proxy/nginx.conf` before issuing
+the bundles. If 2376 is taken, change the published host port and Endpoint
+together. Keep the container port at 2376.
+
+### 2. Generate one certificate pair per side and host
+
+On the Ember machine, use the [included helper](deploy/docker-proxy/issue.sh).
+For a single host, skip node-b throughout and remove its JSON object.
+
+```sh
+./deploy/docker-proxy/issue.sh node-a 192.0.2.11
+./deploy/docker-proxy/issue.sh node-b 192.0.2.12
+```
+
+Each invocation creates a separate CA and verifies the server IP and
+certificate purposes. The temporary CA key is discarded. Existing output
+directories are never overwritten. The ignored directory
+`deploy/docker-proxy/bundles/node-a/` contains:
+
+- `client/` — CA certificate, client certificate and client key for Ember.
+- `proxy/` — Compose file, NGINX config, private bind address in `.env`
+  and server credentials in `tls/`. Only this directory goes to node-a.
+
+Copy each proxy bundle over SSH. Replace `admin` with the remote account.
+These commands assume a fresh destination directory on each machine.
+
+```sh
+scp -rp deploy/docker-proxy/bundles/node-a/proxy admin@192.0.2.11:ember-proxy
+scp -rp deploy/docker-proxy/bundles/node-b/proxy admin@192.0.2.12:ember-proxy
+```
+
+### 3. Start the proxy on each Docker host
+
+Run the following on **each remote host**. The official image runs NGINX
+as UID/GID 65532 with the Docker socket group added at runtime. Grant the
+container group read access to the server credentials. Do not copy Ember's
+client key to the proxy.
+
+```sh
+cd ~/ember-proxy
+sudo chgrp -R 65532 tls
+chmod 750 tls
+chmod 640 tls/*
+chmod 644 nginx.conf
+printf 'SOCKET_GID=%s\n' "$(stat -c '%g' /var/run/docker.sock)" >> .env
+docker compose config --quiet
+docker compose run --rm --no-deps --entrypoint nginx discovery -t
+docker compose up -d
+docker compose ps
+```
+
+The generated [proxy Compose template](deploy/docker-proxy/compose.yaml)
+is reproduced here. The script supplies `BIND_IP` and copies the matching
+[nginx.conf](deploy/docker-proxy/nginx.conf).
+
+```yaml
+services:
+  discovery:
+    image: nginx:stable-alpine
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    user: "65532:65532"
+    group_add:
+      - "${SOCKET_GID:?Set the numeric Docker socket group}"
+    ports:
+      - "${BIND_IP:?Set the private host IPv4 address}:2376:2376"
+    volumes:
+      - type: bind
+        source: ${DOCKER_SOCKET:-/var/run/docker.sock}
+        target: /run/docker.sock
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./tls:/etc/ember:ro
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+```
+
+### 4. Configure the central Ember instance
+
+On the Ember machine, prepare the read-only credentials and host list.
+Adjust the loop for a single host. Keep the host names stable and unique
+without slashes. The client credentials are readable by the Ember container
+group. Keep the project directory private.
+
+```sh
+mkdir -p certs
+for host in node-a node-b; do
+  cp -R "deploy/docker-proxy/bundles/$host/client" "certs/$host"
+done
+cp hosts.example.json hosts.json
+sudo chgrp -R 65532 certs hosts.json
+chmod 750 certs certs/*
+chmod 640 certs/*/* hosts.json
+```
+
+Edit `hosts.json` using [this template](hosts.example.json). `Endpoint` is
+the proxy URL and must match the certificate IP. `Address` is the address
+used by browsers to open published service ports. It can be a different
+LAN DNS name. All three file paths are **inside** the Ember container.
 
 ```json
 [
   {
-    "Name": "Lab",
-    "Endpoint": "https://proxy.example.org:2376",
-    "Address": "server.example.org",
-    "CA": "/certs/ca.pem",
-    "Cert": "/certs/client.pem",
-    "Key": "/certs/client.key"
+    "Name": "node-a",
+    "Endpoint": "https://192.0.2.11:2376",
+    "Address": "192.0.2.11",
+    "CA": "/certs/node-a/ca.crt",
+    "Cert": "/certs/node-a/client.crt",
+    "Key": "/certs/node-a/client.key"
+  },
+  {
+    "Name": "node-b",
+    "Endpoint": "https://192.0.2.12:2376",
+    "Address": "192.0.2.12",
+    "CA": "/certs/node-b/ca.crt",
+    "Cert": "/certs/node-b/client.crt",
+    "Key": "/certs/node-b/client.key"
   }
 ]
 ```
 
-Use a dedicated read-only TLS proxy allowing GET /containers/json.
-CA and client credentials are optional when using system trust and no mTLS.
-Discovery runs every five minutes and on demand in Settings. Reload the page
-to see background changes. The first release reads container labels including
-OCI title and description, a single simple Traefik Host rule, common published
-web ports and the optional ember.url override. Unknown ports stay in inventory.
-After manual edits the service fields are preserved. Failed hosts retain data.
+Test from the Ember host before starting the application. This command
+prints the HTTP status only. Expect **200**. Repeat with node-b's address
+and credentials. Without `--cert` and `--key`, NGINX must reject the request.
+
+```sh
+curl --noproxy '*' --max-time 10 --silent --show-error --fail \
+  --cacert certs/node-a/ca.crt --cert certs/node-a/client.crt \
+  --key certs/node-a/client.key -o /dev/null -w '%{http_code}\n' \
+  'https://192.0.2.11:2376/containers/json?all=1'
+```
+
+Set `EMBER_PASSWORD` in `.env` as described under [Run](#run).
+The [discovery override](compose.discovery.yaml) extends the main
+[Compose file](compose.yaml) with these mounts:
+
+```yaml
+services:
+  ember:
+    volumes:
+      - ./hosts.json:/data/hosts.json:ro
+      - ./certs:/certs:ro
+```
+
+Use both files for subsequent Compose operations to retain discovery.
+
+```sh
+docker compose -f compose.yaml -f compose.discovery.yaml config --quiet
+docker compose -f compose.yaml -f compose.discovery.yaml up -d --build
+docker compose -f compose.yaml -f compose.discovery.yaml logs --tail=50 ember
+```
+
+### 5. Verify the dashboard
+
+Sign in, open **Settings → Scan Docker**, and check the count for each
+host. Ember scans on startup and every five minutes. Reload the page after
+background scans. **Auto · Hosts** groups web services by host. Drag new
+services from **Pending** to a group in each manual view or ignore them.
+Containers without a recognized URL remain in **Collection → Pending**
+with an **Inventory only** label. Edit one to add its URL.
+
+Ember reads container labels including OCI title and description, a simple
+Traefik Host rule and common published web ports. For ambiguous ports or a
+Zoraxy-managed domain, put an explicit link on the application service:
+
+```yaml
+services:
+  dashboard:
+    image: grafana/grafana:latest
+    labels:
+      ember.url: "https://grafana.example.org"
+```
+
+Recreate that application after changing labels. Manually edited service
+fields are preserved. Failed scans retain existing data. The static Pages
+demo does not connect to Docker.
+
+### Maintenance and troubleshooting
+
+- **Connection refused or timeout:** check `BIND_IP`, routing, published
+  port and firewall. On the remote host run `docker compose logs discovery`.
+- **Certificate errors or HTTP 400:** check system clocks, the server IP,
+  matching host bundle and expiration. Never turn off certificate checks.
+  A Docker API version error also returns 400. Check the engine version.
+- **403 or 405:** only the exact GET request above is allowed.
+- **502 or permission denied:** verify the socket group in `.env` against
+  `stat -c '%g' /var/run/docker.sock`. Recreate the proxy after a socket
+  replacement. Check UID/GID mappings and SELinux policy where applicable.
+- **Adding a host:** repeat steps 2–4 with a new bundle, append its JSON
+  entry and recreate Ember with both Compose files and `--force-recreate`
+  to pick up replaced bind-mounted files.
+- **Updates:** on each remote host run `docker compose pull` followed by
+  `docker compose up -d`. Recheck connectivity after upgrades.
+- **Rotation:** leaf certificates expire after 365 days. Inspect with
+  `openssl x509 -in certs/node-a/client.crt -noout -enddate`. Before expiry,
+  after an IP change or after suspected compromise, issue a fresh bundle
+  with a new directory ID. Replace the server and client files together,
+  keep the JSON host name stable and recreate both containers. Stop the
+  affected proxy immediately if a key leaks. Secure or remove redundant
+  bundle copies after deployment.
 
 ## GitHub Pages
 

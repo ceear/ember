@@ -8,3 +8,5 @@ hosts.json
 *.key
 *.pem
 .git
+
+/deploy/docker-proxy/bundles/
