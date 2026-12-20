@@ -29,6 +29,9 @@ func icons() http.HandlerFunc {
 		if e != nil {
 			parts := strings.Split(name, "/")
 			base := "https://cdn.jsdelivr.net/npm/simple-icons@16.0.0/icons/"
+			if parts[0] == "mdi" {
+				base = "https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/"
+			}
 			if parts[0] == "selfhst" {
 				base = "https://cdn.jsdelivr.net/gh/selfhst/icons@main/svg/"
 			}

@@ -4,6 +4,21 @@ const $ = (s) => document.querySelector(s),
   form = $("form"),
   search = $("header input");
 const de = {
+  "Custom URL": "Eigene URL",
+  "Choose icon": "Icon auswählen",
+  "Selected icon": "Gewähltes Icon",
+  "Icon URL": "Icon-URL",
+  "Use an HTTP or HTTPS image URL without credentials.":
+    "Verwende eine HTTP- oder HTTPS-Bildadresse ohne Zugangsdaten.",
+  "Your browser loads this image directly.":
+    "Dein Browser lädt das Bild direkt.",
+  "No results": "Keine Treffer",
+  Continue: "Fortfahren",
+  "Please check this field.": "Bitte überprüfe dieses Feld.",
+  "Image unavailable": "Bild nicht verfügbar",
+  "No pending services": "Keine offenen Dienste",
+  "No ignored services": "Keine ignorierten Dienste",
+  "Settings apply immediately": "Änderungen werden sofort übernommen",
   "Reset demo": "Demo zurücksetzen",
   Missing: "Verschwunden",
   "Search this view": "Ansicht durchsuchen",
@@ -100,14 +115,26 @@ const pending = (d) =>
   d.URL &&
   !view().Hidden.includes(d.ID) &&
   !includes(view(), d.ID);
+function validURL(raw) {
+  try {
+    const u = new URL(raw);
+    return (
+      ["https:", "http:"].includes(u.protocol) && !u.username && !u.password
+    );
+  } catch {
+    return false;
+  }
+}
 const image = (icon) =>
-  window.demo
-    ? window.demo.image(icon)
-    : '<img alt="" class="' +
-      (icon.startsWith("simple/") ? "simple" : "color") +
-      '" src="/icons/' +
-      esc(icon) +
-      '">';
+  validURL(icon)
+    ? '<img alt="" referrerpolicy="no-referrer" src="' + esc(icon) + '">'
+    : window.demo
+      ? window.demo.image(icon)
+      : '<img alt="" class="' +
+        (icon.startsWith("simple/") ? "simple" : "color") +
+        '" src="/icons/' +
+        esc(icon) +
+        '">';
 function item(d) {
   return (
     (d.Icon ? image(d.Icon) : '<b class="mark">' + esc(d.Name[0]) + "</b>") +
@@ -139,18 +166,40 @@ async function load() {
     index = 0;
   render();
 }
-async function save() {
+function message(text, action) {
+  const layer = document.createElement("dialog");
+  layer.className = "notice";
+  layer.setAttribute("aria-label", text);
+  layer.innerHTML =
+    '<div class="top"><div class="symbol">i</div><strong>' +
+    esc(text) +
+    '</strong></div><div class="bottom">' +
+    (action ? btn("Cancel", "cancel") : "") +
+    btn(action || "Close", "action") +
+    "</div>";
+  root.append(layer);
+  return new Promise((resolve) => {
+    layer.querySelector(".action").onclick = () => layer.close("ok");
+    if (action) layer.querySelector(".cancel").onclick = () => layer.close();
+    layer.onclose = () => {
+      layer.remove();
+      resolve(layer.returnValue === "ok");
+    };
+    layer.showModal();
+  });
+}
+async function save(keepOpen = false) {
   if (busy) return;
   busy = true;
   root.inert = true;
-  dialog.close();
+  if (!keepOpen) dialog.close();
   selected = "";
   try {
     await request("state", s, "PUT");
     s.Revision++;
     render();
   } catch {
-    alert(t("Could not save. Reloading current data."));
+    message(t("Could not save. Reloading current data."));
     await load();
   } finally {
     busy = false;
@@ -158,6 +207,7 @@ async function save() {
   }
 }
 function modal(title, html, submit, side = false) {
+  form.onchange = null;
   dialog.className = side ? "side" : "";
   form.innerHTML =
     '<div class="top"><div class="symbol">◇</div><strong>' +
@@ -178,14 +228,28 @@ function modal(title, html, submit, side = false) {
   if (submit) $(".bottom button").onclick = () => dialog.close();
   form.onsubmit = (e) => {
     e.preventDefault();
-    if (submit) submit(Object.fromEntries(new FormData(form)));
+    if (!submit) return;
+    const invalid = [...form.querySelectorAll("input")].find(
+      (el) =>
+        !el.validity.valid ||
+        (el.required && !el.value.trim()) ||
+        (el.name === "URL" && !validURL(el.value)),
+    );
+    if (invalid) {
+      invalid.focus();
+      message(t("Please check this field."));
+      return;
+    }
+    submit(Object.fromEntries(new FormData(form)));
   };
   if (!dialog.open) dialog.showModal();
 }
 function settings() {
   modal(
     "Settings",
-    '<div class="fields box">' +
+    '<div class="fields box"><small>' +
+      t("Settings apply immediately") +
+      "</small>" +
       ["Language", "Appearance", "Density"]
         .map(
           (key, i) =>
@@ -204,7 +268,11 @@ function settings() {
                   '<option value="' +
                   j +
                   '" ' +
-                  (+[lang === "de", s.Dark, s.Compact][i] === j
+                  (+[
+                    lang === "de",
+                    root.classList.contains("dark"),
+                    root.classList.contains("compact"),
+                  ][i] === j
                     ? "selected"
                     : "") +
                   ">" +
@@ -222,21 +290,34 @@ function settings() {
           btn("Scan Docker", "scan") +
           btn(window.demo ? "Reset demo" : "Sign out", "logout")
         : ""),
-    (data) => {
-      localStorage.lang = lang = +data.Language ? "de" : "en";
-      if (!s.Admin) {
-        localStorage.dark = data.Appearance;
-        localStorage.compact = data.Density;
-        dialog.close();
-        render();
-        return;
-      }
-      s.Dark = !!+data.Appearance;
-      s.Compact = !!+data.Density;
-      save();
-    },
+    null,
     true,
   );
+  form.onchange = async (e) => {
+    const key = e.target.name;
+    if (!["Language", "Appearance", "Density"].includes(key)) return;
+    const value = e.target.value;
+    if (key === "Language") {
+      localStorage.lang = lang = +value ? "de" : "en";
+      render();
+      settings();
+      return;
+    }
+    const prop = key === "Appearance" ? "Dark" : "Compact";
+    if (!s.Admin) {
+      localStorage[prop.toLowerCase()] = value;
+      render();
+      return;
+    }
+    s[prop] = !!+value;
+    render();
+    form.inert = true;
+    try {
+      await save(true);
+    } finally {
+      form.inert = false;
+    }
+  };
   if (!s.Admin) return;
   $(".logout").onclick = async () => {
     await request("logout", {});
@@ -247,11 +328,11 @@ function settings() {
   $(".scan").onclick = async () => {
     try {
       const r = await request("scan", {});
-      alert(t(await r.text()));
+      message(t(await r.text()));
       dialog.close();
       await load();
     } catch {
-      alert(t("Connection failed"));
+      message(t("Connection failed"));
     }
   };
   $(".newview").onclick = () => editView(true);
@@ -280,8 +361,8 @@ function editView(create) {
     },
   );
   if ($(".delete"))
-    $(".delete").onclick = () => {
-      if (confirm(t("Delete view?"))) {
+    $(".delete").onclick = async () => {
+      if (await message(t("Delete view?"), "Delete")) {
         s.Views.splice(index, 1);
         index = 0;
         save();
@@ -292,11 +373,14 @@ function remove(v, id) {
   for (const g of v.Groups) g.Items = g.Items.map((x) => (x === id ? "" : x));
   v.Hidden = v.Hidden.filter((x) => x !== id);
 }
-function ignore(id, global) {
+async function ignore(id, global) {
   if (global) {
     if (
       s.Views.some((v) => includes(v, id)) &&
-      !confirm(t("Remove existing placements everywhere?"))
+      !(await message(
+        find(id).Name + " · " + t("Remove existing placements everywhere?"),
+        "Everywhere",
+      ))
     )
       return;
     for (const v of s.Views) remove(v, id);
@@ -318,9 +402,21 @@ function service(
       input("URL", d.URL, "url", true) +
       input("Host", d.Host) +
       input("Description", d.Description) +
+      '</div><div class="picker box"><div class="row"><strong>' +
+      t("Choose icon") +
+      '</strong><div class="preview"></div></div><div class="switcher">' +
+      ["Simple Icons", "selfh.st", "MDI", "Custom URL"]
+        .map((x) => btn(x))
+        .join("") +
+      '</div><div class="fields lookup">' +
       input("Search icons") +
-      '</div><div class="icons"></div>' +
+      '</div><div class="fields custom">' +
+      input("Icon URL", validURL(icon) ? icon : "") +
+      "<small>" +
+      t("Your browser loads this image directly.") +
+      '</small></div><div class="icons"></div>' +
       btn("No icon", "clear") +
+      "</div>" +
       (d.Name
         ? btn("Delete", "delete") +
           (view() && includes(view(), d.ID)
@@ -330,6 +426,14 @@ function service(
     (data) => {
       if (!/^https?:\/\//i.test(data.URL)) {
         form.elements.URL.focus();
+        return;
+      }
+      if (
+        icon &&
+        !validURL(icon) &&
+        !/^(mdi|simple|selfhst)\/[a-zA-Z0-9._-]+$/.test(icon)
+      ) {
+        message(t("Use an HTTP or HTTPS image URL without credentials."));
         return;
       }
       if (!find(d.ID)) s.Services.push(d);
@@ -346,65 +450,143 @@ function service(
       save();
     };
   if ($(".delete"))
-    $(".delete").onclick = () => {
-      if (confirm(t("Delete service?"))) {
+    $(".delete").onclick = async () => {
+      if (await message(t("Delete service?"), "Delete")) {
         s.Views.forEach((v) => remove(v, d.ID));
         s.Services = s.Services.filter((x) => x !== d);
         save();
       }
     };
   const field = form.elements["Search icons"],
-    box = $(".icons");
-  async function draw() {
-    catalog ??= await (await fetch("icons.json")).json();
-    const term = (field.value || form.elements.Name.value)
-      .toLowerCase()
-      .replaceAll(" ", "");
-    const options = [
-      ...new Set([
-        icon,
-        ...catalog.filter((x) => x.includes(term)).slice(0, 12),
-      ]),
-    ].filter(Boolean);
-    box.innerHTML = options
-      .map(
-        (x) =>
-          '<button type="button" class="' +
-          (icon === x ? "picked" : "") +
-          '">' +
-          image(x) +
-          esc(x) +
-          "</button>",
-      )
-      .join("");
-    box.querySelectorAll("button").forEach(
-      (b, j) =>
-        (b.onclick = () => {
-          icon = options[j];
-          draw();
-        }),
-    );
+    custom = form.elements["Icon URL"],
+    box = $(".icons"),
+    preview = $(".preview");
+  const providers = ["simple", "selfhst", "mdi", "url"];
+  let provider = validURL(icon) ? "url" : icon.split("/")[0] || "simple";
+  const switches = [...form.querySelectorAll(".switcher button")];
+  function mark() {
+    preview.innerHTML = icon
+      ? image(icon) +
+        "<small>" +
+        esc(validURL(icon) ? t("Custom URL") : icon.replace("mdi/", "mdi:")) +
+        "</small>"
+      : "";
+    const img = preview.querySelector("img");
+    if (img)
+      img.onerror = () => {
+        preview.textContent = t("Image unavailable");
+      };
+    box.querySelectorAll("button").forEach((b) => {
+      b.classList.toggle("picked", b.dataset.icon === icon);
+      b.setAttribute("aria-pressed", String(b.dataset.icon === icon));
+    });
   }
+  async function draw() {
+    const isURL = provider === "url";
+    switches.forEach((b, j) =>
+      b.classList.toggle("picked", providers[j] === provider),
+    );
+    $(".lookup").hidden = box.hidden = isURL;
+    $(".custom").hidden = !isURL;
+    field.placeholder = provider === "mdi" ? "mdi:home-assistant" : "grafana";
+    mark();
+    if (isURL) return;
+    try {
+      catalog ??= await (await fetch("icons.json")).json();
+    } catch {
+      box.textContent = t("Connection failed");
+      return;
+    }
+    if (!box.isConnected) return;
+    const term = field.value
+      .trim()
+      .toLowerCase()
+      .replace(/^mdi[:/]/, "")
+      .replace(/[ -]/g, "");
+    const options = catalog
+      .filter(
+        (x) =>
+          x.startsWith(provider + "/") &&
+          x.split("/")[1].toLowerCase().replaceAll("-", "").includes(term),
+      )
+      .sort((a, b) => a.length - b.length)
+      .slice(0, term ? 40 : 10);
+    box.innerHTML =
+      options
+        .map(
+          (x) =>
+            '<button type="button" data-icon="' +
+            esc(x) +
+            '">' +
+            image(x) +
+            esc(x.split("/")[1]) +
+            "</button>",
+        )
+        .join("") || t("No results");
+    box.scrollTop = 0;
+    mark();
+  }
+  box.onclick = (e) => {
+    const b = e.target.closest("[data-icon]");
+    if (b) {
+      icon = b.dataset.icon;
+      mark();
+    }
+  };
+  switches.forEach(
+    (b, j) =>
+      (b.onclick = () => {
+        provider = providers[j];
+        if (provider === "url" && custom.value) icon = custom.value.trim();
+        if (
+          provider !== "url" &&
+          icon === custom.value.trim() &&
+          !validURL(icon) &&
+          icon
+        )
+          icon = d.Icon;
+        draw();
+      }),
+  );
+  custom.oninput = () => {
+    icon = custom.value.trim();
+    if (validURL(icon) || !icon) mark();
+    else preview.textContent = t("Image unavailable");
+  };
   $(".clear").onclick = () => {
-    icon = "";
+    icon = custom.value = "";
+    mark();
+  };
+  field.onkeydown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      box.querySelector("button")?.click();
+    }
+  };
+  field.oninput = () => {
+    if (/^mdi[:/]/i.test(field.value)) provider = "mdi";
     draw();
   };
-  field.oninput = draw;
-  field.onfocus = draw;
-  if (icon) draw();
+  draw();
 }
 function collection(filter = 0) {
   const blocked = (d) => d.Ignored || view()?.Hidden.includes(d.ID);
   const entries = s.Services.filter(
-    (d) => [view() && pending(d), true, blocked(d)][filter],
+    (d) =>
+      [(view() && pending(d)) || (!d.URL && !blocked(d)), blocked(d)][filter],
   );
   modal(
     "Collection",
     '<div class="switcher">' +
-      ["Pending", "All", "Ignored"]
+      ["Pending", "Ignored"]
         .map((x, i) => btn(x, i === filter ? "picked" : ""))
         .join("") +
       "</div>" +
+      (!entries.length
+        ? "<p>" +
+          t(filter ? "No ignored services" : "No pending services") +
+          "</p>"
+        : "") +
       entries
         .map(
           (d) =>
@@ -485,8 +667,8 @@ function group(g) {
     };
   }
   if ($(".delete"))
-    $(".delete").onclick = () => {
-      if (confirm(t("Remove group?"))) {
+    $(".delete").onclick = async () => {
+      if (await message(t("Remove group?"), "Delete")) {
         groups.splice(i, 1);
         save();
       }
@@ -556,11 +738,34 @@ function render() {
     "compact",
     admin ? s.Compact : Boolean(+(localStorage.compact ?? s.Compact)),
   );
+  const action = (key, label, path) =>
+    '<button class="tool ' +
+    key +
+    '" title="' +
+    esc(t(label)) +
+    '" aria-label="' +
+    esc(t(label)) +
+    '"><svg viewBox="0 0 24 24" aria-hidden="true">' +
+    path +
+    "</svg></button>";
   $("#actions").innerHTML =
     (admin
-      ? btn("＋", "add outline") +
-        (v ? btn(edit ? "Done" : "Edit", "edit outline") : "")
-      : btn("Sign in", "login outline")) + btn("⚙", "settings");
+      ? action("add", "Add service", '<path d="M5 12h14M12 5v14"/>') +
+        (v
+          ? action(
+              "edit",
+              edit ? "Done" : "Edit",
+              edit
+                ? '<path d="M4 13l5 5L20 6"/>'
+                : '<path d="m16 4 4 4M4 20l5-1L21 7a2 2 0 0 0-4-4L5 15z"/>',
+            )
+          : "")
+      : btn("Sign in", "login outline")) +
+    action(
+      "settings",
+      "Settings",
+      '<circle cx="12" cy="12" r="3"/><path d="M10 2h4l.6 2.6 2 .9 2.4-1.3 2 3.6-2 1.8v4.8l2 1.8-2 3.6-2.4-1.3-2 .9L14 22h-4l-.6-2.6-2-.9L5 19.8l-2-3.6 2-1.8V9.6L3 7.8l2-3.6 2.4 1.3 2-.9Z"/>',
+    );
   $(".settings").ariaLabel = t("Settings");
   $(".settings").onclick = settings;
   if (!admin)
@@ -574,7 +779,7 @@ function render() {
             dialog.close();
             await load();
           } catch {
-            alert(t("Sign-in failed"));
+            message(t("Sign-in failed"));
           }
         },
       );
@@ -596,7 +801,7 @@ function render() {
   document.querySelectorAll("nav button").forEach(
     (b, j) =>
       (b.onclick = () => {
-        if (j === tabs.length) return collection(v ? 0 : 1);
+        if (j === tabs.length) return collection(0);
         index = j;
         edit = false;
         search.value = "";

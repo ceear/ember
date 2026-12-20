@@ -678,3 +678,139 @@ body:has(.dark) {
   background: var(--tint);
   border-radius: 8px;
 }
+#ember header {
+  gap: 14px;
+}
+#ember .logo {
+  margin-right: 0;
+}
+#ember header label {
+  margin-right: auto;
+  max-width: 380px;
+}
+#ember header input {
+  text-align: left;
+}
+#ember #actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
+}
+#ember .tool {
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--panel);
+  box-shadow:
+    0 2px 4px #1713310a,
+    inset 0 1px #ffffff12;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+#ember .tool svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#ember .tool:hover,
+#ember .tool:focus-visible {
+  color: var(--violet);
+  border-color: var(--brand);
+  background: var(--tint);
+}
+#ember .logo button {
+  letter-spacing: 0;
+  font: 600 10px system-ui;
+  color: var(--violet);
+  background: var(--tint);
+  padding: 4px 6px;
+}
+#ember .notice {
+  max-width: min(410px, 94vw);
+}
+#ember .notice strong {
+  font-size: 16px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+#ember .preview {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-left: auto;
+}
+#ember .preview img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+#ember .preview small {
+  max-width: 140px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#ember .picker .row {
+  min-height: 32px;
+  flex-wrap: nowrap;
+}
+#ember .picker .switcher button {
+  font-size: 12px;
+}
+#ember .icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  align-content: start;
+}
+#ember .icons button {
+  padding: 7px 3px;
+  align-content: start;
+  width: 100%;
+}
+#ember .icons button.picked {
+  border-color: var(--brand);
+}
+#ember .svc img {
+  object-fit: contain;
+  flex: none;
+}
+#ember.dark img.mdi {
+  filter: invert(1);
+}
+@container (max-width:550px) {
+  #ember header label {
+    order: 5;
+    min-width: 100%;
+    max-width: none;
+  }
+  #ember header {
+    gap: 9px;
+  }
+  #ember #actions {
+    gap: 5px;
+  }
+}
+@container (max-width:330px) {
+  #ember .logo {
+    font-size: 18px;
+    gap: 3px;
+  }
+  #ember .logo svg {
+    width: 22px;
+  }
+  #ember .tool {
+    width: 34px;
+    height: 34px;
+  }
+}

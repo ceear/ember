@@ -38,7 +38,15 @@ EMBER_ADDR defaults to :8080.
   Auto · Hosts is a computed admin view.
 - Search filters the current view. An icon search checks the bundled
   catalog. The server downloads icons on demand from jsDelivr and caches them.
-  Catalog sources are Simple Icons 16.0.0 and selfh.st/icons.
+  Catalog sources are Simple Icons 16.0.0, selfh.st/icons and
+  [Pictogrammers Material Design Icons 7.4.47](https://pictogrammers.com/docs/general/license/).
+  Paste a Home Assistant name such as `mdi:home-assistant` into icon search,
+  then select a result or press Enter. Custom icon URLs are loaded directly
+  by each viewer's browser. Use trusted HTTPS images without private tokens.
+- Collection lists pending and ignored services. Containers without a URL
+  are labeled inventory only. To change placed services, enable Edit and
+  select the service in its view. Appearance, density and language take
+  effect immediately.
   Logos belong to their respective owners. Check each mark's license before use.
 
 ## Optional Docker discovery
