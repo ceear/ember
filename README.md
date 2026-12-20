@@ -49,6 +49,18 @@ EMBER_ADDR defaults to :8080.
   effect immediately.
   Logos belong to their respective owners. Check each mark's license before use.
 
+## Per-view layout
+
+Open **Settings → Edit view**. Select Auto or 1–8 columns, an independent
+mobile setting (Auto, 1 or 2), row height, alignment, width and spacing.
+Changes apply immediately to the current view, including Auto · Hosts.
+The preview shows the column count that fits the current screen.
+
+In manual views, expand **Group widths** to let a group span several columns.
+The services inside the group fill those columns in their existing order.
+Narrow screens temporarily limit spans and column counts. **Reset layout**
+restores default dimensions without moving or deleting services.
+
 ## Optional Docker discovery
 
 Mount a local JSON array at /data/hosts.json and certificates under /certs

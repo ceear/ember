@@ -1,5 +1,5 @@
 import os, subprocess, tempfile, time
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 with tempfile.TemporaryDirectory() as work:
     app = subprocess.Popen(
@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory() as work:
                 q(".settings").click()
                 q("[name=Appearance]").select_option("1")
                 q("#ember.dark").wait_for()
-                p.wait_for_function('!document.querySelector("form").inert')
+                q("form:not([inert])").wait_for()
                 assert q("dialog[open]").count() == 1
                 assert q(".bottom").count() == 0
                 q("[name=Language]").select_option("1")
@@ -77,7 +77,70 @@ with tempfile.TemporaryDirectory() as work:
                 q(".collection").click()
                 assert q(".switcher button").count() == 2
                 q(".end").click()
-                print("Editor OK", port)
+
+                def columns(count):
+                    expect(q("main")).to_have_css("--cols", str(count))
+                    assert (
+                        q("main").evaluate(
+                            "el=>getComputedStyle(el).gridTemplateColumns.split(' ').length"
+                        )
+                        == count
+                    )
+
+                def set_layout(name, value):
+                    q(f'[name="{name}"]').select_option(str(value))
+                    q("form:not([inert])").wait_for()
+
+                links = q("main a").all_text_contents()
+                q(".settings").click()
+                q(".rename").click()
+                assert not q(".bottom").count()
+                set_layout("Columns", 8)
+                columns(8)
+                set_layout("Columns", 2)
+                for key in ["ColumnGap", "GroupGap"]:
+                    q(f'[name="{key}"]').press("ArrowRight")
+                    q("form:not([inert])").wait_for()
+                columns(2)
+                set_layout("Mobile", 1)
+                set_layout("Height", 3)
+                set_layout("Full", 1)
+                set_layout("Left", 1)
+                q(".layoutSide summary").click()
+                set_layout("span0", 1)
+                assert (
+                    q("section").first.bounding_box()["width"]
+                    == q("main").bounding_box()["width"]
+                )
+                assert q("main a").first.bounding_box()["height"] >= 66
+                q(".end").click()
+                p.reload()
+                columns(2)
+                assert q("main a").all_text_contents() == links
+                expect(q("main")).to_have_css("column-gap", "17px")
+                expect(q("main")).to_have_css("row-gap", "34px")
+                q("nav button").nth(2).click()
+                q(".settings").click()
+                q(".rename").click()
+                set_layout("Columns", 3)
+                columns(3)
+                q(".end").click()
+                q("nav button").nth(1).click()
+                columns(4)
+                q("nav button").first.click()
+                columns(2)
+                p.set_viewport_size(dict(width=375, height=800))
+                columns(1)
+                assert p.evaluate("document.body.scrollWidth") == 375
+                p.set_viewport_size(dict(width=1280, height=800))
+                columns(2)
+                q(".settings").click()
+                q(".rename").click()
+                q(".resetGrid").click()
+                columns(4)
+                q(".end").click()
+                assert q("main a").all_text_contents() == links
+                print("Editor and layout OK", port)
             q("nav button").nth(1).click()
             q(".inbox button").filter(has_text="Paperless").drag_to(
                 q(".targets button").last

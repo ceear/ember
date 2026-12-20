@@ -25,16 +25,32 @@ type Service struct {
 	ID, Name, URL, Host, Description, Icon, Source string
 	Ignored, Manual, Missing                       bool
 }
+
+// Zero values preserve the responsive layout of existing dashboards.
+type Layout struct {
+	Columns, Mobile, Height, ColumnGap, GroupGap int
+	Full, Left                                   bool
+}
+
+func (l Layout) valid() bool {
+	return l.Columns >= 0 && l.Columns <= 8 && l.Mobile >= 0 && l.Mobile <= 2 &&
+		l.Height >= 0 && l.Height <= 3 && l.ColumnGap >= 0 && l.ColumnGap <= 48 &&
+		l.GroupGap >= 0 && l.GroupGap <= 64
+}
+
 type Group struct {
+	Span  int
 	Name  string
 	Items []string
 }
 type View struct {
+	Layout Layout
 	Name   string
 	Groups []Group
 	Hidden []string
 }
 type State struct {
+	AutoLayout    Layout
 	Revision      int
 	Services      []Service
 	Views         []View
@@ -48,17 +64,21 @@ type Server struct {
 }
 
 func initial() State {
-	return State{Services: []Service{}, Views: []View{
-		{"Applications", []Group{{"System", []string{}}, {"Monitoring", []string{}}, {"Files", []string{}}, {"Media", []string{}}}, []string{}},
-		{"Hosts", []Group{{"Home lab", []string{}}}, []string{}},
-	}}
+	newView := func(name string, groups ...string) View {
+		v := View{Name: name, Hidden: []string{}}
+		for _, group := range groups {
+			v.Groups = append(v.Groups, Group{Name: group, Items: []string{}})
+		}
+		return v
+	}
+	return State{Services: []Service{}, Views: []View{newView("Applications", "System", "Monitoring", "Files", "Media"), newView("Hosts", "Home lab")}}
 }
 func webURL(raw string) bool {
 	u, e := url.Parse(raw)
 	return e == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil
 }
 func (s State) valid() bool {
-	if len(s.Views) == 0 || s.Services == nil {
+	if !s.AutoLayout.valid() || len(s.Views) == 0 || s.Services == nil {
 		return false
 	}
 	ids := map[string]bool{}
@@ -74,7 +94,7 @@ func (s State) valid() bool {
 		}
 	}
 	for _, v := range s.Views {
-		if v.Name == "" || len(v.Groups) == 0 || v.Hidden == nil {
+		if !v.Layout.valid() || v.Name == "" || len(v.Groups) == 0 || v.Hidden == nil {
 			return false
 		}
 		seen := map[string]bool{}
@@ -91,7 +111,7 @@ func (s State) valid() bool {
 			}
 		}
 		for _, g := range v.Groups {
-			if g.Items == nil || g.Name == "" {
+			if g.Span < 0 || g.Span > 8 || g.Items == nil || g.Name == "" {
 				return false
 			}
 			for _, id := range g.Items {

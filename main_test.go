@@ -77,3 +77,28 @@ func TestDiscovery(t *testing.T) {
 		t.Fatal("lost ignore status")
 	}
 }
+
+func TestLayoutPersistence(t *testing.T) {
+	a := Server{db: openDB(":memory:")}
+	defer a.db.Close()
+	s := initial()
+	s.Views[0].Layout = Layout{Columns: 2, Mobile: 1, Height: 2, ColumnGap: 16, GroupGap: 24, Full: true, Left: true}
+	s.Views[0].Groups[0].Span = 4
+	s.AutoLayout.Columns = 6
+	if !s.valid() || !a.store(s) {
+		t.Fatal("valid layout rejected")
+	}
+	result, e := a.load()
+	if e != nil || result.Views[0].Layout != s.Views[0].Layout || result.Views[0].Groups[0].Span != 4 || result.Views[1].Layout.Columns != 0 || result.AutoLayout.Columns != 6 {
+		t.Fatal("layout did not round-trip")
+	}
+	for _, bad := range []Layout{{Columns: 9}, {Mobile: 3}, {Height: 4}, {ColumnGap: -1}, {GroupGap: 65}} {
+		if bad.valid() {
+			t.Fatal("accepted invalid layout", bad)
+		}
+	}
+	s.Views[0].Groups[0].Span = 9
+	if s.valid() {
+		t.Fatal("accepted invalid group span")
+	}
+}
