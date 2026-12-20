@@ -1022,3 +1022,237 @@ body:has(.dark) {
   cursor: pointer;
   font-weight: 550;
 }
+#ember dialog.settingsDialog {
+  width: min(930px, 95vw);
+  max-width: 100vw;
+  height: min(630px, 94dvh);
+  overflow: hidden;
+}
+#ember .settingsDialog form {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+#ember .settingsDialog .top {
+  background: var(--panel);
+  padding: 16px 24px;
+}
+#ember .settingsDialog .symbol {
+  background: var(--tint);
+  box-shadow: none;
+  width: 38px;
+  height: 38px;
+}
+#ember .settingsDialog svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#ember .settingsDialog .content {
+  display: grid;
+  grid-template-columns: 246px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+}
+#ember .settingsNav {
+  background: var(--soft);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  padding: 0 14px 18px;
+  overflow: auto;
+}
+#ember .settingsNav b {
+  display: block;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 1.3px;
+  font-size: 11px;
+  margin: 27px 12px 10px;
+}
+#ember .settingsLink,
+#ember .settingsNav .logout,
+#ember .upLevel,
+#ember .instant {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 550;
+  padding: 12px 10px;
+}
+#ember .settingsNav .logout {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+#ember .settingsNav .chosen {
+  color: var(--violet);
+  background: var(--tint);
+}
+#ember .settingsLink span {
+  flex: 1;
+}
+#ember .settingsLink svg:first-child {
+  color: var(--violet);
+}
+#ember .settingsNav .settingsLink small,
+#ember .settingsNav .settingsLink svg:last-child,
+#ember .mobileBack {
+  display: none;
+}
+#ember .settingsBody {
+  padding: 28px 32px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#ember .settingsBody h2 {
+  color: inherit;
+  text-transform: none;
+  font-size: 25px;
+  letter-spacing: -0.8px;
+  margin: 0 0 5px;
+  outline: none;
+}
+#ember .settingsBody h3 {
+  color: inherit;
+  text-transform: none;
+  font-size: 16px;
+  letter-spacing: -0.25px;
+  margin: 28px 0 10px;
+}
+#ember .settingsDialog small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  margin: 4px 0;
+}
+#ember .settingsBody .prefRow {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-weight: 600;
+  padding: 18px;
+  margin: 0;
+}
+#ember .prefRow span {
+  flex: 1;
+  min-width: min(100%, 180px);
+}
+#ember .prefRow select {
+  min-width: 130px;
+  max-width: min(100%, 245px);
+  font-weight: 500;
+}
+#ember .prefRow .switcher button {
+  padding: 8px 13px;
+}
+#ember .prefRow .picked {
+  color: var(--violet);
+}
+#ember .instant,
+#ember .upLevel {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  padding: 14px 0;
+}
+#ember .instant svg {
+  color: #19ac82;
+}
+#ember .upLevel {
+  padding-top: 0;
+  color: var(--violet);
+}
+#ember .sourceList {
+  padding: 0;
+  overflow: hidden;
+  margin-top: 22px;
+}
+#ember .sourceList button {
+  padding: 18px;
+  width: 100%;
+  border-radius: 0;
+}
+#ember .sourceList button + button {
+  border-top: 1px solid var(--line);
+}
+#ember .settingsDialog .fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+#ember .credentials summary {
+  cursor: pointer;
+}
+@media (max-width: 740px) {
+  #ember dialog.settingsDialog {
+    width: min(510px, 100vw);
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0 0 0 auto;
+    border-radius: 16px 0 0 16px;
+  }
+  #ember .settingsDialog .content {
+    display: flex;
+    flex-direction: column;
+  }
+  #ember .settingsDialog .top {
+    padding: 14px 16px;
+  }
+  #ember .settingsBody {
+    padding: 20px 16px;
+  }
+  #ember .settingsNav,
+  #ember .overview .settingsBody,
+  #ember .settingsDialog:not(.overview) .symbol {
+    display: none;
+  }
+  #ember .overview .settingsNav {
+    display: flex;
+    background: var(--panel);
+    border: none;
+    flex: 1;
+  }
+  #ember .settingsDialog:not(.overview) .mobileBack,
+  #ember .settingsNav .settingsLink small,
+  #ember .settingsNav .settingsLink svg:last-child {
+    display: block;
+  }
+  #ember .settingsNav .settingsLink {
+    padding: 16px 12px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: inherit;
+    border-radius: 12px;
+  }
+  #ember .settingsNav .generalTab {
+    border-radius: 12px 12px 0 0;
+  }
+  #ember .settingsNav .appearanceTab {
+    border-radius: 0 0 12px 12px;
+    border-top: none;
+  }
+  #ember .settingsNav .logout {
+    margin-top: 24px;
+  }
+  #ember .settingsNav .settingsLink:hover {
+    background: var(--soft);
+  }
+  #ember .settingsNav .settingsLink svg:first-child {
+    background: var(--tint);
+    width: 36px;
+    height: 36px;
+    padding: 9px;
+    border-radius: 10px;
+  }
+  #ember .settingsDialog .upLevel {
+    display: none;
+  }
+}

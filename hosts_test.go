@@ -105,13 +105,13 @@ func TestUploadTransport(t *testing.T) {
 
 func TestDockerConnectionModes(t *testing.T) {
 	c := connection{Host: Host{Name: "Local", Address: "nas.home", inline: true}}
-	for _, endpoint := range []string{"http://socket-proxy:2375", "http://192.0.2.1:2375", socketEndpoint} {
+	for _, endpoint := range []string{"http://socket-proxy:2375", "http://192.0.2.1:2375", "https://docker:2376", socketEndpoint} {
 		c.Endpoint = endpoint
 		if !validConnection(c) {
 			t.Errorf("rejected %s", endpoint)
 		}
 	}
-	for _, endpoint := range []string{"unix:///tmp/other.sock", "http://user:pass@proxy", "http://proxy/other", "https://docker:2376", "file:///etc/hosts"} {
+	for _, endpoint := range []string{"unix:///tmp/other.sock", "http://user:pass@proxy", "http://proxy/other", "file:///etc/hosts"} {
 		c.Endpoint = endpoint
 		if validConnection(c) {
 			t.Errorf("accepted %s", endpoint)

@@ -24,6 +24,7 @@ type scanStatus struct {
 	Failed           bool
 }
 type hostSummary struct {
+	MutualTLS                        bool
 	Kind                             string
 	Overrides                        map[string]string
 	Name, Endpoint, Address, Version string
@@ -40,7 +41,7 @@ type connection struct {
 }
 
 func (c connection) summary() hostSummary {
-	out := hostSummary{Kind: c.Kind, Overrides: c.Overrides, Name: c.Name, Endpoint: c.Endpoint, Address: c.Address, Version: c.Version, Minutes: c.Minutes, File: !c.inline, scanStatus: c.Status}
+	out := hostSummary{MutualTLS: c.Cert != "", Kind: c.Kind, Overrides: c.Overrides, Name: c.Name, Endpoint: c.Endpoint, Address: c.Address, Version: c.Version, Minutes: c.Minutes, File: !c.inline, scanStatus: c.Status}
 	if cfg, e := hostTLS(c.Host); e == nil && len(cfg.Certificates) > 0 && cfg.Certificates[0].Leaf != nil {
 		out.Expires = cfg.Certificates[0].Leaf.NotAfter.Unix()
 	}
@@ -126,10 +127,10 @@ func validConnection(c connection) bool {
 	if c.Kind != "" || c.APIKey != "" || len(c.Overrides) > 0 {
 		return false
 	}
-	if u.Scheme != "https" {
-		return c.CA == "" && c.Cert == "" && c.Key == ""
+	if c.CA == "" && c.Cert == "" && c.Key == "" {
+		return true
 	}
-	if c.CA == "" || c.Cert == "" || c.Key == "" || !c.inline {
+	if u.Scheme != "https" || c.CA == "" || c.Cert == "" || c.Key == "" || !c.inline {
 		return false
 	}
 	_, e = hostTLS(c.Host)
@@ -225,7 +226,7 @@ func (a *Server) hostAPI(w http.ResponseWriter, r *http.Request) {
 		if c.Kind == "arcane" && c.APIKey == "" && c.Endpoint == old.Endpoint {
 			c.APIKey = old.APIKey
 		}
-		if strings.HasPrefix(c.Endpoint, "https://") && c.CA == "" && c.Cert == "" && c.Key == "" && exists {
+		if strings.HasPrefix(c.Endpoint, "https://") && c.CA == "" && c.Cert == "" && c.Key == "" && exists && c.Endpoint == old.Endpoint {
 			c.CA, c.Cert, c.Key = old.CA, old.Cert, old.Key
 		}
 		if len(c.Key) > 65536 || len(c.Cert) > 65536 || len(c.CA) > 65536 || !validConnection(c) {

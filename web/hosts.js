@@ -14,21 +14,27 @@ Object.assign(de, {
     "Manager-URL, API-Schlüssel und Berechtigungen prüfen.",
   Connection: "Verbindung",
   Advanced: "Erweitert",
-  "Tecnativa · Local": "Tecnativa · Lokal",
-  "Tecnativa · Remote": "Tecnativa · Entfernt",
-  "Docker socket · Local": "Docker-Socket · Lokal",
-  "Use the bundled discovery profile. No port or credentials needed.":
-    "Mit dem Compose-Profil discovery. Keine Portfreigabe oder Zugangsdaten nötig.",
-  "Enter the Docker host IP or hostname. Only use a VPN or restricted network. No login or encryption on port 2375.":
-    "IP oder Hostname des Docker-Hosts eingeben. Nur im VPN oder geschützten Netz verwenden. Port 2375 bietet weder Anmeldung noch Verschlüsselung.",
+  "Add connection": "Verbindung hinzufügen",
+  "Edit connection": "Verbindung bearbeiten",
+  "Endpoint URL": "Endpunkt-URL",
+  "Docker socket (local)": "Docker-Socket (lokal)",
+  "Discover all hosts through one manager":
+    "Alle Hosts über einen Manager erkennen",
+  "Connect to Tecnativa or a Docker daemon":
+    "Mit Tecnativa oder einem Docker-Daemon verbinden",
+  "Use the mounted Docker socket": "Eingebundenen Docker-Socket verwenden",
+  "Client certificates (optional)": "Client-Zertifikate (optional)",
+  "HTTP is unencrypted. Use a restricted proxy such as Tecnativa.":
+    "HTTP ist unverschlüsselt. Verwende einen eingeschränkten Proxy wie Tecnativa.",
+  "TLS uses trusted server certificates. For mTLS, add your client credentials below.":
+    "TLS verwendet vertrauenswürdige Serverzertifikate. Für mTLS unten die Zugangsdaten ergänzen.",
+  "Use the bundled Tecnativa proxy with the discovery profile.":
+    "Für den mitgelieferten Tecnativa-Proxy das Profil discovery verwenden.",
+  "No connections yet": "Noch keine Verbindungen",
+  "Add a connection to discover services.":
+    "Füge eine Verbindung hinzu, um Dienste zu erkennen.",
   "Requires the socket mount. This gives Ember full control of the Docker host.":
     "Erfordert den eingebundenen Socket. Ember erhält volle Kontrolle über den Docker-Host.",
-  "For a Docker daemon already configured with client certificates.":
-    "Für Docker-Hosts, die bereits Client-Zertifikate verwenden.",
-
-  "Docker hosts": "Docker-Hosts",
-  "Add host": "Host hinzufügen",
-  "Edit host": "Host bearbeiten",
   "Scan now": "Jetzt scannen",
   "Scan all": "Alle scannen",
   "Scan failed": "Scan fehlgeschlagen",
@@ -37,15 +43,12 @@ Object.assign(de, {
   "Test connection": "Verbindung testen",
   "Connection successful": "Verbindung erfolgreich",
   "Service address": "Dienstadresse",
-  "Proxy endpoint": "Proxy-Endpunkt",
+
   "Scan interval": "Scanintervall",
   "Manual only": "Nur manuell",
   "Client certificate": "Client-Zertifikat",
   "Client key": "Client-Schlüssel",
   "CA certificate": "CA-Zertifikat",
-  "No hosts configured": "Keine Hosts eingerichtet",
-  "Add your first Docker host to discover services.":
-    "Füge einen Docker-Host hinzu, um Dienste zu erkennen.",
   "Simulated hosts only. Use fictional addresses.":
     "Nur Simulation. Bitte fiktive Adressen verwenden.",
   "File managed": "Dateikonfiguration",
@@ -162,12 +165,10 @@ function hostCard(h) {
 }
 
 async function hostsPanel(note = "") {
-  modal(
-    "Docker hosts",
+  settingsPage(
+    "docker",
     '<div class="row">' +
-      btn("Back", "backSettings") +
-      btn("Arcane Manager", "outline addArcane") +
-      btn("Add host", "action addHost") +
+      btn("Add connection", "action addHost") +
       "</div>" +
       (window.demo
         ? "<small>" +
@@ -177,14 +178,10 @@ async function hostsPanel(note = "") {
       '<p class="hostNote" role="status">' +
       esc(note || t("Checking…")) +
       '</p><div class="hostList"></div>',
-    null,
-    true,
   );
   const list = $(".hostList"),
     hint = $(".hostNote");
-  $(".backSettings").onclick = settings;
-  $(".addArcane").onclick = () => hostEditor(null, true);
-  $(".addHost").onclick = () => hostEditor();
+  $(".addHost").onclick = addConnection;
   try {
     const hosts = await (await request("hosts")).json();
     if (!list.isConnected || !dialog.open) return;
@@ -196,9 +193,9 @@ async function hostsPanel(note = "") {
         "</div>" +
         hosts.map(hostCard).join("")
       : '<div class="box"><strong>' +
-        t("No hosts configured") +
+        t("No connections yet") +
         "</strong><p>" +
-        t("Add your first Docker host to discover services.") +
+        t("Add a connection to discover services.") +
         "</p></div>";
     async function scan(targets) {
       const buttons = form.querySelectorAll("button:not(.end)");
@@ -238,35 +235,45 @@ async function hostsPanel(note = "") {
 }
 const localProxy = "http://socket-proxy:2375";
 const localSocket = "unix:///var/run/docker.sock";
-function connectionMode(endpoint) {
-  if (!endpoint || endpoint === localProxy) return "local";
-  if (endpoint === localSocket) return "socket";
-  return endpoint.startsWith("https://") ? "tls" : "remote";
+function addConnection() {
+  settingsPage(
+    "docker",
+    '<div class="sourceList box">' +
+      settingsLink(
+        "addArcane",
+        "arcane",
+        "Arcane Manager",
+        "Discover all hosts through one manager",
+      ) +
+      settingsLink(
+        "addApi",
+        "docker",
+        "Docker API",
+        "Connect to Tecnativa or a Docker daemon",
+      ) +
+      settingsLink(
+        "addSocket",
+        "socket",
+        "Docker socket (local)",
+        "Use the mounted Docker socket",
+      ) +
+      "</div>",
+    { title: "Add connection", back: () => hostsPanel() },
+  );
+  $(".addArcane").onclick = () => hostEditor(null, "arcane");
+  $(".addApi").onclick = () => hostEditor(null, "api");
+  $(".addSocket").onclick = () => hostEditor(null, "socket");
 }
-function hostEditor(h, arcane = h?.Kind === "arcane") {
-  const methods = [
-    [
-      "local",
-      "Tecnativa · Local",
-      "Use the bundled discovery profile. No port or credentials needed.",
-    ],
-    [
-      "remote",
-      "Tecnativa · Remote",
-      "Enter the Docker host IP or hostname. Only use a VPN or restricted network. No login or encryption on port 2375.",
-    ],
-    [
-      "socket",
-      "Docker socket · Local",
-      "Requires the socket mount. This gives Ember full control of the Docker host.",
-    ],
-    [
-      "tls",
-      "Docker API · mTLS",
-      "For a Docker daemon already configured with client certificates.",
-    ],
-  ];
-  const initial = arcane ? "arcane" : connectionMode(h?.Endpoint);
+function hostEditor(
+  h,
+  mode = h?.Kind === "arcane"
+    ? "arcane"
+    : h?.Endpoint === localSocket
+      ? "socket"
+      : "api",
+) {
+  const arcane = mode === "arcane",
+    api = mode === "api";
   const files = [
     ["CA", "CA certificate"],
     ["Cert", "Client certificate"],
@@ -309,18 +316,21 @@ function hostEditor(h, arcane = h?.Kind === "arcane") {
           .join("") +
         "</div><small>" +
         t(
-          initial === "tls"
+          h?.MutualTLS
             ? "Leave all three fields empty to keep the current certificates."
             : "Select the three PEM files from the client directory.",
         ) +
         "</small>";
-  const server =
-    initial === "remote" || initial === "tls" ? new URL(h.Endpoint) : null;
   const address = window.demo
     ? "node.example.org"
     : location.hostname.replace(/^\[|\]$/g, "");
-  modal(
-    arcane ? "Arcane Manager" : h ? "Edit host" : "Add host",
+  const title = arcane
+    ? "Arcane Manager"
+    : api
+      ? "Docker API"
+      : "Docker socket (local)";
+  settingsPage(
+    "docker",
     (arcane
       ? '<div class="fields">' +
         input("Name", h?.Name || "Arcane", "text", true) +
@@ -348,48 +358,36 @@ function hostEditor(h, arcane = h?.Kind === "arcane") {
         "<small>" +
         t("Test to check host addresses. Override only if needed.") +
         '</small></div><div class="fields agents"></div>'
-      : '<div class="fields"><label>' +
-        t("Connection") +
-        '<select name="Mode">' +
-        methods
-          .map(
-            ([key, label]) =>
-              '<option value="' +
-              key +
-              '" ' +
-              (key === initial ? "selected" : "") +
-              ">" +
-              t(label) +
-              "</option>",
-          )
-          .join("") +
-        '</select></label><small class="modeHint"></small>' +
+      : '<div class="fields">' +
         input("Name", h?.Name || "Docker", "text", true) +
+        (api
+          ? input("Endpoint URL", h?.Endpoint || localProxy, "url", true)
+          : "") +
+        '<small class="modeHint"></small>' +
         input("Service address", h?.Address || address, "text", true) +
-        '</div><details class="hostAdvanced"><summary>' +
-        t("Advanced") +
-        '</summary><div class="fields">' +
         selector +
-        input(
-          "Proxy endpoint",
-          server &&
-            (server.hostname.replace(/^\[|\]$/g, "") !== h.Address ||
-              server.port !== (initial === "tls" ? "2376" : "2375"))
-            ? server.host
-            : "",
-        ) +
-        '</div></details><div class="box credentials"><strong>mTLS</strong>' +
-        upload +
-        "</div>") +
+        "</div>" +
+        (api
+          ? '<details class="box credentials"><summary>' +
+            t(h?.MutualTLS ? "mTLS" : "Client certificates (optional)") +
+            "</summary>" +
+            upload +
+            "</details>"
+          : "")) +
       '<div class="row">' +
       btn("Test connection", "outline testHost") +
       (h ? btn("Delete", "removeHost") : "") +
       '</div><p role="status" class="hostNote"></p>',
-    () => send("save"),
+    {
+      title,
+      parent: h ? "Docker connections" : "Add connection",
+      back: h ? () => hostsPanel() : addConnection,
+      submit: () => send("save"),
+    },
   );
   const f = form.elements,
     feedback = $(".hostNote"),
-    endpoint = f["Proxy endpoint"],
+    endpoint = f["Endpoint URL"],
     host = f["Service address"];
   f.Name.readOnly = !!h;
   f.Name.placeholder = "node-a";
@@ -418,27 +416,37 @@ function hostEditor(h, arcane = h?.Kind === "arcane") {
     showAgents(h?.Environments);
   } else {
     host.placeholder = "192.0.2.11";
-    function showMode() {
-      const mode = f.Mode.value;
-      $(".modeHint").textContent = t(methods.find((x) => x[0] === mode)[2]);
-      $(".credentials").hidden = mode !== "tls";
-      endpoint.parentElement.hidden = mode === "local" || mode === "socket";
-      endpoint.placeholder =
-        mode === "tls" ? "server.example.org:2376" : "server.example.org:2375";
-      feedback.textContent = "";
-    }
-    f.Mode.onchange = () => {
-      endpoint.value = f.Mode.value === initial && server ? server.host : "";
-      if (!h) {
-        const remote = ["remote", "tls"].includes(f.Mode.value);
-        if (remote && host.value === address) host.value = "";
-        if (!remote && !host.value) host.value = address;
-        if (remote && f.Name.value === "Docker") f.Name.value = "";
-        if (!remote && !f.Name.value) f.Name.value = "Docker";
+    if (!api)
+      $(".modeHint").textContent = t(
+        "Requires the socket mount. This gives Ember full control of the Docker host.",
+      );
+    else {
+      let suggested = address;
+      function endpointChanged() {
+        const value = endpoint.value.trim();
+        const tls = /^https:/i.test(value);
+        $(".credentials").hidden = !tls;
+        $(".modeHint").textContent = t(
+          value === localProxy
+            ? "Use the bundled Tecnativa proxy with the discovery profile."
+            : tls
+              ? "TLS uses trusted server certificates. For mTLS, add your client credentials below."
+              : "HTTP is unencrypted. Use a restricted proxy such as Tecnativa.",
+        );
+        feedback.textContent = "";
+        if (!h && (host.value === suggested || !host.value)) {
+          try {
+            suggested =
+              value === localProxy
+                ? address
+                : new URL(value).hostname.replace(/^\[|\]$/g, "");
+            host.value = suggested;
+          } catch {}
+        }
       }
-      showMode();
-    };
-    showMode();
+      endpoint.oninput = endpointChanged;
+      endpointChanged();
+    }
   }
   $(".bottom button").onclick = () => hostsPanel();
   $(".testHost").onclick = () => send("test");
@@ -456,8 +464,7 @@ function hostEditor(h, arcane = h?.Kind === "arcane") {
     };
   async function send(action) {
     if (form.inert) return;
-    const mode = initial === "arcane" ? "arcane" : f.Mode.value,
-      tls = mode === "tls";
+    const tls = api && /^https:/i.test(endpoint.value.trim());
     const body = {
       Name: f.Name.value.trim(),
       Version: h?.Version || "",
@@ -504,25 +511,16 @@ function hostEditor(h, arcane = h?.Kind === "arcane") {
               else delete overrides[el.dataset.agent];
             }
           body.Overrides = overrides;
-        } else if (mode === "local") body.Endpoint = localProxy;
-        else if (mode === "socket") body.Endpoint = localSocket;
+        } else if (!api) body.Endpoint = localSocket;
         else {
-          const target =
-            endpoint.value.trim() ||
-            (body.Address.includes(":")
-              ? "[" + body.Address + "]"
-              : body.Address);
-          const scheme = tls ? "https:" : "http:";
           let url;
           try {
-            url = new URL(
-              target.includes("://") ? target : scheme + "//" + target,
-            );
+            url = new URL(endpoint.value.trim());
           } catch {
             throw Error("400");
           }
           if (
-            url.protocol !== scheme ||
+            !["http:", "https:"].includes(url.protocol) ||
             url.username ||
             url.password ||
             url.pathname !== "/" ||
@@ -530,16 +528,21 @@ function hostEditor(h, arcane = h?.Kind === "arcane") {
             url.hash
           )
             throw Error("400");
-          if (!url.port) url.port = tls ? "2376" : "2375";
+
           body.Endpoint = url.origin;
         }
         if (tls && !window.demo) {
-          if (!secure && initial !== "tls") throw Error("426");
+          if (!secure && h?.MutualTLS && h.Endpoint !== body.Endpoint)
+            throw Error("426");
           if (secure) {
             const selected = files
               .map(([key]) => [key, f[key].files[0]])
               .filter(([, file]) => file);
-            if ((selected.length || initial !== "tls") && selected.length !== 3)
+            if (
+              (selected.length ||
+                (h?.MutualTLS && h.Endpoint !== body.Endpoint)) &&
+              selected.length !== 3
+            )
               throw Error("400");
             for (const [key, file] of selected) {
               if (file.size > 65536 || !file.size) throw Error("400");

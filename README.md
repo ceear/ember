@@ -64,6 +64,18 @@ EMBER_ADDR defaults to :8080.
   effect immediately.
   Logos belong to their respective owners. Check each mark's license before use.
 
+## Settings
+
+On desktop, use the category list on the left. On small screens, choose
+a category and use **Back** to return one level.
+
+- **General** sets the language and startup view for this browser.
+  Choose **Last opened** to resume where you left off.
+- **Appearance** changes the color mode and service density immediately.
+- **Docker connections** is available to administrators. Select **Add connection**
+  to choose **Arcane Manager**, **Docker API** or **Docker socket (local)**.
+  Existing connections keep their names and settings.
+
 ## Per-view layout
 
 Open **Edit → Edit view**. Select Auto or 1–8 columns, an independent
@@ -87,7 +99,7 @@ additional proxy, Docker socket mount or agent setup is needed.
 1. In Arcane, create a dedicated API key with `containers:list` on the
    environments you want to import. Use a global grant if you also want
    new hosts to appear automatically.
-2. In Ember, open **Settings → Docker hosts → Arcane Manager**.
+2. In Ember, open **Settings → Docker connections → Add connection → Arcane Manager**.
    Enter the manager URL reachable from Ember (e.g. `https://arcane.example.org`)
    and paste the key. Use HTTPS for both apps when possible. HTTP transmits
    the key in clear text. Ember stores it in SQLite, so protect backups.
@@ -121,8 +133,8 @@ Use Docker Engine with API 1.47 support (27.2 or newer) and Compose v2.
    docker compose --profile discovery up -d --build
    ```
 
-2. Sign in and open **Settings → Docker hosts → Add host**. Keep
-   **Tecnativa · Local**. Check **Service address**. It should be the
+2. Sign in and open **Settings → Docker connections → Add connection → Docker API**.
+   Keep the default **Endpoint URL** `http://socket-proxy:2375`. Check **Service address**. It should be the
    LAN IP or name browsers use to reach the Docker machine, without a port.
    Change it if you opened Ember via localhost or a separate reverse proxy.
 3. Choose **Test connection**, **Save**, then **Scan now**. Open
@@ -185,17 +197,17 @@ echo 'PROXY_IP=192.0.2.12' > .env
 docker compose up -d
 ```
 
-In Ember choose **Add host → Tecnativa · Remote**. Enter a unique name
-such as `NAS` and the remote IP or hostname in **Service address**.
-The proxy defaults to that address on port 2375. If the proxy uses
-a different address, set **Advanced → Proxy endpoint** to `host:port`.
+In **Docker connections**, choose **Add connection → Docker API**.
+Enter a unique name such as `NAS` and set **Endpoint URL** to
+`http://192.0.2.12:2375`. The **Service address** is filled from the URL.
+Change it if your browser reaches services at a different IP or hostname.
 Test, save and scan. No Docker daemon TCP listener is required.
 
 ### Prefer no proxy?
 
 - **Local socket** — use the [socket override](compose.socket.yaml)
   on Linux instead of the discovery profile. Then choose
-  **Docker socket · Local**. The kernel checks the socket group. No
+  **Add connection → Docker socket (local)**. The kernel checks the socket group. No
   separate credentials are needed. Direct socket access effectively
   grants full host control, even with a read-only bind mount.
 
@@ -206,20 +218,22 @@ Test, save and scan. No Docker daemon TCP listener is required.
 
 - **Remote Docker API** — if you already use
   [Docker mutual TLS](https://docs.docker.com/engine/security/protect-access/),
-  choose **Docker API · mTLS**. Enter the certificate hostname or IP
-  (port 2376 by default) and select the CA certificate, client certificate
+  choose **Add connection → Docker API**. Enter the full **Endpoint URL**
+  such as `https://docker.example.org:2376`. HTTPS verifies the server
+  using trusted roots by default. For mTLS, expand **Client certificates**
+  and select the CA certificate, client certificate
   and client key in PEM format over HTTPS or localhost. Uploaded keys are
   stored in SQLite without application-level encryption. Protect backups.
   Never expose an unauthenticated Docker daemon over TCP.
 
 ### Everyday use
 
-- Set the scan interval in **Advanced**. The default is five minutes.
+- Set **Scan interval** in the connection editor. The default is five minutes.
   **Manual only** disables scheduled scans. Use **Scan all** to refresh
   all hosts. A failed scan keeps the previous inventory.
 - Host names identify services across scans. Removing a connection leaves
-  existing services and placements intact. Use **Edit** to change the
-  connection type without changing its name.
+  existing services and placements intact. Use **Edit** to change connection
+  details. Changing the endpoint requires re-entering any client credentials.
 - Ember reads OCI labels, simple Traefik Host rules and common published
   web ports. For a Zoraxy domain or an ambiguous port, add the following
   to your application's Compose service and recreate that service:

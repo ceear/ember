@@ -183,7 +183,15 @@ async function request(
   return r;
 }
 async function load() {
+  const first = !s;
   s = await (await request("state")).json();
+  if (first) {
+    const choices = startupChoices();
+    const preferred = choices.findIndex(
+      ([id]) => id === (localStorage.startup || localStorage.lastView),
+    );
+    if (preferred >= 0) index = preferred;
+  }
   if (index > s.Views.length || (!s.Admin && index === s.Views.length))
     index = 0;
   render();
@@ -267,85 +275,267 @@ function modal(title, html, submit, side = false) {
   };
   if (!dialog.open) dialog.showModal();
 }
-function settings() {
+Object.assign(de, {
+  General: "Allgemein",
+  Preferences: "Persönlich",
+  Administration: "Verwaltung",
+  "Language and startup view": "Sprache und Startansicht",
+  "Theme and dashboard density": "Farbschema und Anzeigedichte",
+  "Docker connections": "Docker-Verbindungen",
+  "Manage discovery sources and hosts": "Quellen und Hosts verwalten",
+  "Startup view": "Startansicht",
+  "Last opened": "Zuletzt geöffnet",
+  "Used in this browser": "Gilt für diesen Browser",
+  "Open this view when Ember starts": "Beim Start von Ember öffnen",
+  Interface: "Oberfläche",
+  Theme: "Farbschema",
+  "Color mode": "Farbmodus",
+  "Light by default": "Standardmäßig hell",
+  Density: "Dichte",
+  Regular: "Normal",
+  "Spacing between services": "Abstand zwischen Diensten",
+  Close: "Schließen",
+  "Reset all demo changes?": "Alle Änderungen in der Demo zurücksetzen?",
+});
+const settingsIcons = {
+  general: "M4 6h16M4 12h16M4 18h16M10 4v4M16 10v4M8 16v4",
+  appearance:
+    "M12 2a10 10 0 0 0 0 20c4 0-1-6 4-6 9 0 7-14-4-14M7 10h.2M10 6h.2M15 7h.2M18 11h.2",
+  docker: "M3 3h18v7H3zM3 14h18v7H3zM7 6.5h1M7 17.5h1",
+  next: "M9 6l6 6-6 6",
+  back: "M15 5l-7 7 7 7",
+  logout: "M9 4H4v16h5m-1-8h13m-5-5 5 5-5 5",
+  check: "M5 12l5 5L20 7",
+  arcane: "M4 20 12 3l8 17-8-4z",
+  socket: "M8 3v5m8-5v5M5 8h14v4a7 7 0 0 1-14 0zM12 19v3",
+};
+function settingIcon(key) {
+  return (
+    '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' +
+    settingsIcons[key] +
+    '"/></svg>'
+  );
+}
+function settingsLink(cls, icon, title, hint) {
+  return (
+    '<button type="button" class="settingsLink ' +
+    cls +
+    '">' +
+    settingIcon(icon) +
+    "<span>" +
+    t(title) +
+    "<small>" +
+    t(hint) +
+    "</small></span>" +
+    settingIcon("next") +
+    "</button>"
+  );
+}
+function settingsPage(section, html, options = {}) {
+  const labels = {
+    general: ["General", "Language and startup view"],
+    appearance: ["Appearance", "Theme and dashboard density"],
+    docker: ["Docker connections", "Manage discovery sources and hosts"],
+  };
+  const link = (key, cls) =>
+    settingsLink(cls + (section === key ? " chosen" : ""), key, ...labels[key]);
+  const overview =
+    '<div class="settingsNav"><b>' +
+    t("Preferences") +
+    "</b>" +
+    link("general", "generalTab") +
+    link("appearance", "appearanceTab") +
+    (s.Admin
+      ? "<b>" +
+        t("Administration") +
+        "</b>" +
+        link("docker", "manageHosts") +
+        btn(window.demo ? "Reset demo" : "Sign out", "logout")
+      : "") +
+    "</div>";
+  const [title, hint] = labels[section];
+  const back = options.back || (() => settings());
+  const trail = options.back
+    ? btn(options.parent || "Docker connections", "upLevel")
+    : "";
   modal(
     "Settings",
-    '<div class="fields box"><small>' +
-      t("Settings apply immediately") +
-      "</small>" +
-      ["Language", "Appearance", "Density"]
-        .map(
-          (key, i) =>
-            "<label>" +
-            t(key) +
-            '<select name="' +
-            key +
-            '">' +
-            [
-              ["English", "Deutsch"],
-              ["Light", "Dark"],
-              ["Modern", "Classic"],
-            ][i]
-              .map(
-                (x, j) =>
-                  '<option value="' +
-                  j +
-                  '" ' +
-                  (+[
-                    lang === "de",
-                    root.classList.contains("dark"),
-                    root.classList.contains("compact"),
-                  ][i] === j
-                    ? "selected"
-                    : "") +
-                  ">" +
-                  t(x) +
-                  "</option>",
-              )
-              .join("") +
-            "</select></label>",
-        )
-        .join("") +
-      "</div>" +
-      (s.Admin
-        ? btn("Docker hosts", "outline manageHosts") +
-          btn(window.demo ? "Reset demo" : "Sign out", "logout")
-        : ""),
-    null,
-    true,
+    overview +
+      '<div class="settingsBody">' +
+      trail +
+      '<h2 tabindex="-1">' +
+      t(options.title || title) +
+      "</h2>" +
+      (options.title ? "" : "<small>" + t(hint) + "</small>") +
+      html +
+      "</div>",
+    options.submit,
   );
-  form.onchange = async (e) => {
-    const key = e.target.name;
-    if (!["Language", "Appearance", "Density"].includes(key)) return;
-    const value = e.target.value;
-    if (key === "Language") {
-      localStorage.lang = lang = +value ? "de" : "en";
+  dialog.className = "settingsDialog" + (options.home ? " overview" : "");
+  $(".top .symbol").innerHTML = settingIcon("general");
+  $(".end").ariaLabel = t("Close");
+  $(".top").insertAdjacentHTML("afterbegin", btn("Back", "mobileBack"));
+  $(".mobileBack").onclick = back;
+  if (options.back) {
+    $(".upLevel").onclick = back;
+    $(".upLevel").insertAdjacentHTML("afterbegin", settingIcon("back"));
+  }
+  $(".generalTab").onclick = () => settings("general");
+  $(".appearanceTab").onclick = () => settings("appearance");
+  $(".settingsNav .chosen").setAttribute("aria-current", "page");
+  if (s.Admin) {
+    $(".manageHosts").onclick = () => hostsPanel();
+    $(".logout").insertAdjacentHTML("afterbegin", settingIcon("logout"));
+    $(".logout").onclick = async () => {
+      if (
+        window.demo &&
+        !(await message(t("Reset all demo changes?"), "Reset demo"))
+      )
+        return;
+      await request("logout", {});
+      sessionStorage.clear();
+      location.reload();
+    };
+  }
+  if (!options.home) $(".settingsBody h2").focus();
+}
+function startupChoices() {
+  const choices = s.Views.map((v) => ["name:" + v.Name, v.Name]);
+  if (s.Admin) choices.push(["auto", t("Auto · Hosts")]);
+  return choices;
+}
+function settings(page = "home") {
+  const home = page === "home",
+    section = home ? "general" : page;
+  const group = (title, key, hint, control) =>
+    "<h3>" +
+    t(title) +
+    '</h3><div class="box prefRow"><span>' +
+    t(key) +
+    "<small>" +
+    t(hint) +
+    "</small></span>" +
+    control +
+    "</div>";
+  const dropdown = (key, options, value) =>
+    '<select aria-label="' +
+    t(key) +
+    '" name="' +
+    key +
+    '">' +
+    options
+      .map(
+        ([id, label]) =>
+          '<option value="' +
+          esc(id) +
+          '" ' +
+          (id === value ? "selected" : "") +
+          ">" +
+          esc(label) +
+          "</option>",
+      )
+      .join("") +
+    "</select>";
+  const toggle = (key, items, chosen) =>
+    '<div class="switcher" role="group" aria-label="' +
+    t(key) +
+    '">' +
+    items
+      .map(
+        (label, i) =>
+          '<button type="button" data-pref="' +
+          key +
+          '" value="' +
+          i +
+          '" aria-pressed="' +
+          (i === +chosen) +
+          '" class="' +
+          (i === +chosen ? "picked" : "") +
+          '">' +
+          t(label) +
+          "</button>",
+      )
+      .join("") +
+    "</div>";
+  const content =
+    section === "general"
+      ? group(
+          "Interface",
+          "Language",
+          "Used in this browser",
+          dropdown(
+            "Language",
+            [
+              ["en", "English"],
+              ["de", "Deutsch"],
+            ],
+            lang,
+          ),
+        ) +
+        group(
+          "Dashboard",
+          "Startup view",
+          "Open this view when Ember starts",
+          dropdown(
+            "Startup",
+            [["", t("Last opened")], ...startupChoices()],
+            localStorage.startup,
+          ),
+        )
+      : group(
+          "Theme",
+          "Color mode",
+          "Light by default",
+          toggle("Dark", ["Light", "Dark"], root.classList.contains("dark")),
+        ) +
+        group(
+          "Dashboard",
+          "Density",
+          "Spacing between services",
+          toggle(
+            "Compact",
+            ["Regular", "Compact"],
+            root.classList.contains("compact"),
+          ),
+        );
+  settingsPage(
+    section,
+    content +
+      '<div class="instant">' +
+      settingIcon("check") +
+      t("Settings apply immediately") +
+      "</div>",
+    { home },
+  );
+  form.onchange = ({ target }) => {
+    if (target.name === "Startup") localStorage.startup = target.value;
+    if (target.name === "Language") {
+      localStorage.lang = lang = target.value;
       render();
-      settings();
-      return;
-    }
-    const prop = key === "Appearance" ? "Dark" : "Compact";
-    if (!s.Admin) {
-      localStorage[prop.toLowerCase()] = value;
-      render();
-      return;
-    }
-    s[prop] = !!+value;
-    render();
-    form.inert = true;
-    try {
-      await save(true);
-    } finally {
-      form.inert = false;
+      settings("general");
     }
   };
-  if (!s.Admin) return;
-  $(".logout").onclick = async () => {
-    await request("logout", {});
-    sessionStorage.clear();
-    location.reload();
-  };
-  $(".manageHosts").onclick = () => hostsPanel();
+  form.querySelectorAll("[data-pref]").forEach(
+    (b) =>
+      (b.onclick = async () => {
+        const key = b.dataset.pref;
+        if (s.Admin) s[key] = !!+b.value;
+        else localStorage[key.toLowerCase()] = b.value;
+        render();
+        for (const option of b.parentElement.children) {
+          option.classList.toggle("picked", option === b);
+          option.setAttribute("aria-pressed", option === b);
+        }
+        if (s.Admin) {
+          form.inert = true;
+          try {
+            await save(true);
+          } finally {
+            form.inert = false;
+          }
+        }
+      }),
+  );
 }
 // Layout changes affect presentation only. The stored slot order never depends on screen size.
 function layout() {
@@ -553,13 +743,19 @@ function editView(create) {
           Groups: [{ Name: data.Group, Items: [] }],
           Hidden: [],
         });
-      } else view().Name = data.Name;
+      } else {
+        if (localStorage.startup === "name:" + view().Name)
+          localStorage.startup = "name:" + data.Name;
+        view().Name = data.Name;
+      }
       save();
     },
   );
   if ($(".delete"))
     $(".delete").onclick = async () => {
       if (await message(t("Delete view?"), "Delete")) {
+        if (localStorage.startup === "name:" + view().Name)
+          localStorage.removeItem("startup");
         s.Views.splice(index, 1);
         index = 0;
         save();
@@ -1013,6 +1209,7 @@ function render() {
   const admin = s.Admin,
     v = view();
   sessionStorage.view = index;
+  localStorage.lastView = startupChoices()[index][0];
   document.documentElement.lang = lang;
   search.placeholder = t("Search this view");
   search.ariaLabel = search.placeholder;
@@ -1051,7 +1248,7 @@ function render() {
       '<circle cx="12" cy="12" r="3"/><path d="M10 2h4l.6 2.6 2 .9 2.4-1.3 2 3.6-2 1.8v4.8l2 1.8-2 3.6-2.4-1.3-2 .9L14 22h-4l-.6-2.6-2-.9L5 19.8l-2-3.6 2-1.8V9.6L3 7.8l2-3.6 2.4 1.3 2-.9Z"/>',
     );
   $(".settings").ariaLabel = t("Settings");
-  $(".settings").onclick = settings;
+  $(".settings").onclick = () => settings();
   if (!admin)
     $(".login").onclick = () =>
       modal(
