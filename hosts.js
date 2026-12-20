@@ -1,5 +1,17 @@
 // The dashboard state never contains Docker credentials.
 Object.assign(de, {
+  "Manager URL": "Manager-URL",
+  "API key": "API-Schlüssel",
+  "Use a key with container list access. HTTP sends the key unencrypted.":
+    "Einen Schlüssel mit Leserechten für Container verwenden. HTTP überträgt den Schlüssel unverschlüsselt.",
+  "Leave blank to keep the key for this URL.":
+    "Leer lassen, um den Schlüssel für diese URL zu behalten.",
+  "Test to check host addresses. Override only if needed.":
+    "Zum Prüfen der Hostadressen die Verbindung testen. Adressen nur bei Bedarf ändern.",
+  "Some hosts unavailable": "Einige Hosts nicht erreichbar",
+  "No accessible hosts": "Keine zugänglichen Hosts",
+  "Check the manager URL, API key and permissions.":
+    "Manager-URL, API-Schlüssel und Berechtigungen prüfen.",
   Connection: "Verbindung",
   Advanced: "Erweitert",
   "Tecnativa · Local": "Tecnativa · Lokal",
@@ -88,17 +100,20 @@ const hostError = (err) =>
   );
 
 function hostCard(h) {
+  const partial = h.Environments?.some((e) => e.Failed);
   const status = h.Failed
     ? "Scan failed"
-    : h.Success
-      ? "Connected"
-      : "Never scanned";
+    : partial
+      ? "Some hosts unavailable"
+      : h.Success
+        ? "Connected"
+        : "Never scanned";
   const last = h.Success ? hostDate(h.Success) : "—";
   return (
     '<article class="box hostCard"><div class="row"><strong>' +
     esc(h.Name) +
     '</strong><span class="hostStatus ' +
-    (h.Failed ? "failed" : h.Success ? "ok" : "") +
+    (h.Failed || partial ? "failed" : h.Success ? "ok" : "") +
     '">' +
     t(status) +
     "</span></div><small>" +
@@ -116,6 +131,20 @@ function hostCard(h) {
     " · " +
     last +
     "</small>" +
+    (h.Environments || [])
+      .map(
+        (e) =>
+          '<div class="row"><span class="grow">' +
+          esc(e.Name) +
+          "<small>" +
+          esc(e.Address) +
+          '</small></span><span class="hostStatus ' +
+          (e.Failed ? "failed" : "ok") +
+          '">' +
+          (e.Failed ? t("Scan failed") : e.Count + " " + t("Containers")) +
+          "</span></div>",
+      )
+      .join("") +
     (h.Expires
       ? "<small>" +
         t("Client certificate expires") +
@@ -137,6 +166,7 @@ async function hostsPanel(note = "") {
     "Docker hosts",
     '<div class="row">' +
       btn("Back", "backSettings") +
+      btn("Arcane Manager", "outline addArcane") +
       btn("Add host", "action addHost") +
       "</div>" +
       (window.demo
@@ -153,6 +183,7 @@ async function hostsPanel(note = "") {
   const list = $(".hostList"),
     hint = $(".hostNote");
   $(".backSettings").onclick = settings;
+  $(".addArcane").onclick = () => hostEditor(null, true);
   $(".addHost").onclick = () => hostEditor();
   try {
     const hosts = await (await request("hosts")).json();
@@ -212,7 +243,7 @@ function connectionMode(endpoint) {
   if (endpoint === localSocket) return "socket";
   return endpoint.startsWith("https://") ? "tls" : "remote";
 }
-function hostEditor(h) {
+function hostEditor(h, arcane = h?.Kind === "arcane") {
   const methods = [
     [
       "local",
@@ -235,7 +266,7 @@ function hostEditor(h) {
       "For a Docker daemon already configured with client certificates.",
     ],
   ];
-  const initial = connectionMode(h?.Endpoint);
+  const initial = arcane ? "arcane" : connectionMode(h?.Endpoint);
   const files = [
     ["CA", "CA certificate"],
     ["Cert", "Client certificate"],
@@ -289,40 +320,68 @@ function hostEditor(h) {
     ? "node.example.org"
     : location.hostname.replace(/^\[|\]$/g, "");
   modal(
-    h ? "Edit host" : "Add host",
-    '<div class="fields"><label>' +
-      t("Connection") +
-      '<select name="Mode">' +
-      methods
-        .map(
-          ([key, label]) =>
-            '<option value="' +
-            key +
-            '" ' +
-            (key === initial ? "selected" : "") +
-            ">" +
-            t(label) +
-            "</option>",
-        )
-        .join("") +
-      '</select></label><small class="modeHint"></small>' +
-      input("Name", h?.Name || "Docker", "text", true) +
-      input("Service address", h?.Address || address, "text", true) +
-      '</div><details class="hostAdvanced"><summary>' +
-      t("Advanced") +
-      '</summary><div class="fields">' +
-      selector +
-      input(
-        "Proxy endpoint",
-        server &&
-          (server.hostname.replace(/^\[|\]$/g, "") !== h.Address ||
-            server.port !== (initial === "tls" ? "2376" : "2375"))
-          ? server.host
-          : "",
-      ) +
-      '</div></details><div class="box credentials"><strong>mTLS</strong>' +
-      upload +
-      '</div><div class="row">' +
+    arcane ? "Arcane Manager" : h ? "Edit host" : "Add host",
+    (arcane
+      ? '<div class="fields">' +
+        input("Name", h?.Name || "Arcane", "text", true) +
+        input(
+          "Manager URL",
+          h?.Endpoint || (window.demo ? "https://arcane.example.org" : ""),
+          "url",
+          true,
+        ) +
+        (window.demo
+          ? "<small>" +
+            t("Credentials are simulated in this demo.") +
+            "</small>"
+          : "<label>" +
+            t("API key") +
+            '<input type="password" name="APIKey" autocomplete="new-password" ' +
+            (h ? "" : "required") +
+            "></label><small>" +
+            (h ? t("Leave blank to keep the key for this URL.") + " " : "") +
+            t(
+              "Use a key with container list access. HTTP sends the key unencrypted.",
+            ) +
+            "</small>") +
+        selector +
+        "<small>" +
+        t("Test to check host addresses. Override only if needed.") +
+        '</small></div><div class="fields agents"></div>'
+      : '<div class="fields"><label>' +
+        t("Connection") +
+        '<select name="Mode">' +
+        methods
+          .map(
+            ([key, label]) =>
+              '<option value="' +
+              key +
+              '" ' +
+              (key === initial ? "selected" : "") +
+              ">" +
+              t(label) +
+              "</option>",
+          )
+          .join("") +
+        '</select></label><small class="modeHint"></small>' +
+        input("Name", h?.Name || "Docker", "text", true) +
+        input("Service address", h?.Address || address, "text", true) +
+        '</div><details class="hostAdvanced"><summary>' +
+        t("Advanced") +
+        '</summary><div class="fields">' +
+        selector +
+        input(
+          "Proxy endpoint",
+          server &&
+            (server.hostname.replace(/^\[|\]$/g, "") !== h.Address ||
+              server.port !== (initial === "tls" ? "2376" : "2375"))
+            ? server.host
+            : "",
+        ) +
+        '</div></details><div class="box credentials"><strong>mTLS</strong>' +
+        upload +
+        "</div>") +
+      '<div class="row">' +
       btn("Test connection", "outline testHost") +
       (h ? btn("Delete", "removeHost") : "") +
       '</div><p role="status" class="hostNote"></p>',
@@ -334,28 +393,53 @@ function hostEditor(h) {
     host = f["Service address"];
   f.Name.readOnly = !!h;
   f.Name.placeholder = "node-a";
-  host.placeholder = "192.0.2.11";
-  function showMode() {
-    const mode = f.Mode.value;
-    $(".modeHint").textContent = t(methods.find((x) => x[0] === mode)[2]);
-    $(".credentials").hidden = mode !== "tls";
-    endpoint.parentElement.hidden = mode === "local" || mode === "socket";
-    endpoint.placeholder =
-      mode === "tls" ? "server.example.org:2376" : "server.example.org:2375";
-    feedback.textContent = "";
+  let overrides = { ...h?.Overrides };
+  let agentEndpoint = h?.Endpoint;
+  function showAgents(rows) {
+    $(".agents").innerHTML = (rows || [])
+      .map(
+        (e) =>
+          "<label>" +
+          esc(e.Name) +
+          " · " +
+          (e.Failed ? t("Scan failed") : e.Count + " " + t("Containers")) +
+          '<input data-agent="' +
+          esc(e.ID) +
+          '" value="' +
+          esc(overrides[e.ID] || "") +
+          '" placeholder="' +
+          esc(e.Address || t("Service address")) +
+          '"></label>',
+      )
+      .join("");
   }
-  f.Mode.onchange = () => {
-    endpoint.value = f.Mode.value === initial && server ? server.host : "";
-    if (!h) {
-      const remote = ["remote", "tls"].includes(f.Mode.value);
-      if (remote && host.value === address) host.value = "";
-      if (!remote && !host.value) host.value = address;
-      if (remote && f.Name.value === "Docker") f.Name.value = "";
-      if (!remote && !f.Name.value) f.Name.value = "Docker";
+  if (arcane) {
+    f["Manager URL"].placeholder = "https://arcane.example.org";
+    showAgents(h?.Environments);
+  } else {
+    host.placeholder = "192.0.2.11";
+    function showMode() {
+      const mode = f.Mode.value;
+      $(".modeHint").textContent = t(methods.find((x) => x[0] === mode)[2]);
+      $(".credentials").hidden = mode !== "tls";
+      endpoint.parentElement.hidden = mode === "local" || mode === "socket";
+      endpoint.placeholder =
+        mode === "tls" ? "server.example.org:2376" : "server.example.org:2375";
+      feedback.textContent = "";
     }
+    f.Mode.onchange = () => {
+      endpoint.value = f.Mode.value === initial && server ? server.host : "";
+      if (!h) {
+        const remote = ["remote", "tls"].includes(f.Mode.value);
+        if (remote && host.value === address) host.value = "";
+        if (!remote && !host.value) host.value = address;
+        if (remote && f.Name.value === "Docker") f.Name.value = "";
+        if (!remote && !f.Name.value) f.Name.value = "Docker";
+      }
+      showMode();
+    };
     showMode();
-  };
-  showMode();
+  }
   $(".bottom button").onclick = () => hostsPanel();
   $(".testHost").onclick = () => send("test");
   if (h)
@@ -372,12 +456,12 @@ function hostEditor(h) {
     };
   async function send(action) {
     if (form.inert) return;
-    const mode = f.Mode.value,
+    const mode = initial === "arcane" ? "arcane" : f.Mode.value,
       tls = mode === "tls";
     const body = {
       Name: f.Name.value.trim(),
       Version: h?.Version || "",
-      Address: host.value.trim(),
+      Address: host?.value.trim() || "",
       Minutes: Number(f.Minutes.value),
     };
     form.inert = true;
@@ -386,11 +470,41 @@ function hostEditor(h) {
       if (action !== "delete") {
         if (
           !body.Name ||
-          !body.Address ||
+          (!arcane && !body.Address) ||
           !/^[a-zA-Z0-9][a-zA-Z0-9._ -]*$/.test(body.Name)
         )
           throw Error("400");
-        if (mode === "local") body.Endpoint = localProxy;
+        if (arcane) {
+          body.Kind = "arcane";
+          body.Endpoint = f["Manager URL"].value.trim().replace(/\/+$/, "");
+          let u;
+          try {
+            u = new URL(body.Endpoint);
+          } catch {
+            throw Error("400");
+          }
+          if (
+            !["https:", "http:"].includes(u.protocol) ||
+            u.username ||
+            u.password ||
+            u.search ||
+            u.hash
+          )
+            throw Error("400");
+          if (!window.demo) {
+            body.APIKey = f.APIKey.value.trim();
+            if (!body.APIKey && body.Endpoint !== h?.Endpoint)
+              throw Error("400");
+          }
+          if (agentEndpoint && body.Endpoint !== agentEndpoint) overrides = {};
+          else
+            for (const el of form.querySelectorAll("[data-agent]")) {
+              if (el.value.trim())
+                overrides[el.dataset.agent] = el.value.trim();
+              else delete overrides[el.dataset.agent];
+            }
+          body.Overrides = overrides;
+        } else if (mode === "local") body.Endpoint = localProxy;
         else if (mode === "socket") body.Endpoint = localSocket;
         else {
           const target =
@@ -438,8 +552,18 @@ function hostEditor(h) {
       if (!feedback.isConnected || !dialog.open) return;
       if (action === "test") {
         const status = await response.json();
+        if (arcane) {
+          agentEndpoint = body.Endpoint;
+          showAgents(status.Environments);
+        }
         feedback.textContent =
-          t("Connection successful") +
+          t(
+            status.Failed
+              ? "No accessible hosts"
+              : status.Environments?.some((e) => e.Failed)
+                ? "Some hosts unavailable"
+                : "Connection successful",
+          ) +
           " · " +
           status.Count +
           " " +
@@ -451,7 +575,10 @@ function hostEditor(h) {
             : "",
         );
     } catch (err) {
-      feedback.textContent = hostError(err);
+      feedback.textContent =
+        arcane && ["400", "502"].includes(err.message)
+          ? t("Check the manager URL, API key and permissions.")
+          : hostError(err);
     } finally {
       form.inert = false;
     }
