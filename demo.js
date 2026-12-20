@@ -81,6 +81,8 @@ const sample = {
     ]),
   ],
 };
+// Show one service with a LAN link in Hosts and a domain in Applications.
+sample.Views[1].Links = { 0: "https://192.0.2.11:8006" };
 window.demo = {
   request(path, body) {
     if (path.startsWith("hosts")) return simulateHosts(path, body);
