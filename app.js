@@ -308,7 +308,7 @@ function settings() {
         .join("") +
       "</div>" +
       (s.Admin
-        ? btn("Scan Docker", "scan") +
+        ? btn("Docker hosts", "outline manageHosts") +
           btn(window.demo ? "Reset demo" : "Sign out", "logout")
         : ""),
     null,
@@ -345,17 +345,7 @@ function settings() {
     sessionStorage.clear();
     location.reload();
   };
-  $(".scan").hidden = !!window.demo;
-  $(".scan").onclick = async () => {
-    try {
-      const r = await request("scan", {});
-      message(t(await r.text()));
-      dialog.close();
-      await load();
-    } catch {
-      message(t("Connection failed"));
-    }
-  };
+  $(".manageHosts").onclick = () => hostsPanel();
 }
 // Layout changes affect presentation only. The stored slot order never depends on screen size.
 function layout() {
