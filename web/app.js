@@ -4,6 +4,9 @@ const $ = (s) => document.querySelector(s),
   form = $("form"),
   search = $("header input");
 const de = {
+  "Add new service": "Neuen Dienst anlegen",
+  "Add new view": "Neue Ansicht anlegen",
+  "Edit services": "Dienste bearbeiten",
   Layout: "Raster",
   Columns: "Spalten",
   Column: "Spalte",
@@ -305,9 +308,7 @@ function settings() {
         .join("") +
       "</div>" +
       (s.Admin
-        ? btn("New view", "outline newview") +
-          btn("Edit view", "rename") +
-          btn("Scan Docker", "scan") +
+        ? btn("Scan Docker", "scan") +
           btn(window.demo ? "Reset demo" : "Sign out", "logout")
         : ""),
     null,
@@ -355,8 +356,6 @@ function settings() {
       message(t("Connection failed"));
     }
   };
-  $(".newview").onclick = () => editView(true);
-  $(".rename").onclick = layoutEditor;
 }
 // Layout changes affect presentation only. The stored slot order never depends on screen size.
 function layout() {
@@ -556,6 +555,8 @@ function editView(create) {
           : ""),
     (data) => {
       if (create) {
+        edit = false;
+        search.value = "";
         index = s.Views.length;
         s.Views.push({
           Name: data.Name,
@@ -935,6 +936,88 @@ function move(g, k) {
   else g.Items.splice(k, 0, id);
   save();
 }
+const actions = $("#actions");
+const menuIcons = {
+  service:
+    '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.2"/>',
+  view: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+};
+function closeMenu(restore = false) {
+  const trigger = actions.querySelector('[aria-expanded="true"]');
+  if (!trigger) return;
+  trigger.setAttribute("aria-expanded", "false");
+  actions.querySelector(".dropdown")?.remove();
+  if (restore) trigger.focus();
+}
+document.addEventListener("pointerdown", (e) => {
+  if (!actions.contains(e.target)) closeMenu();
+});
+document.addEventListener("focusin", (e) => {
+  if (!actions.contains(e.target)) closeMenu();
+});
+actions.addEventListener("keydown", (e) => {
+  const menu = actions.querySelector(".dropdown");
+  if (!menu) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    closeMenu(true);
+    return;
+  }
+  const items = [...menu.children];
+  const i = items.indexOf(e.target);
+  const next = {
+    ArrowDown: (i + 1) % items.length,
+    ArrowUp: (i + items.length - 1) % items.length,
+    Home: 0,
+    End: items.length - 1,
+  }[e.key];
+  if (next !== undefined) {
+    e.preventDefault();
+    items[next].focus();
+  }
+});
+function dropdown(trigger, choices) {
+  trigger.setAttribute("aria-haspopup", "menu");
+  trigger.setAttribute("aria-expanded", "false");
+  function open(last = false) {
+    closeMenu();
+    const menu = document.createElement("div");
+    menu.className = "dropdown";
+    menu.role = "menu";
+    menu.ariaLabel = trigger.ariaLabel;
+    for (const [label, key, icon, run] of choices) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = key;
+      b.role = "menuitem";
+      b.tabIndex = -1;
+      b.innerHTML =
+        '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+        menuIcons[icon] +
+        "</svg>" +
+        esc(t(label));
+      b.onclick = () => {
+        closeMenu(true);
+        run();
+      };
+      menu.append(b);
+    }
+    trigger.setAttribute("aria-expanded", "true");
+    actions.append(menu);
+    (last ? menu.lastElementChild : menu.firstElementChild).focus();
+  }
+  trigger.onclick = () =>
+    trigger.getAttribute("aria-expanded") === "true" ? closeMenu(true) : open();
+  trigger.onkeydown = (e) => {
+    if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      open(e.key === "ArrowUp");
+    }
+  };
+}
+
 function render() {
   select("");
   const admin = s.Admin,
@@ -963,16 +1046,14 @@ function render() {
     "</svg></button>";
   $("#actions").innerHTML =
     (admin
-      ? action("add", "Add service", '<path d="M5 12h14M12 5v14"/>') +
-        (v
-          ? action(
-              "edit",
-              edit ? "Done" : "Edit",
-              edit
-                ? '<path d="M4 13l5 5L20 6"/>'
-                : '<path d="m16 4 4 4M4 20l5-1L21 7a2 2 0 0 0-4-4L5 15z"/>',
-            )
-          : "")
+      ? action("add", "Add", '<path d="M5 12h14M12 5v14"/>') +
+        action(
+          "edit",
+          edit ? "Done" : "Edit",
+          edit
+            ? '<path d="M4 13l5 5L20 6"/>'
+            : '<path d="m16 4 4 4M4 20l5-1L21 7a2 2 0 0 0-4-4L5 15z"/>',
+        )
       : btn("Sign in", "login outline")) +
     action(
       "settings",
@@ -997,14 +1078,22 @@ function render() {
         },
       );
   else {
-    $(".add").ariaLabel = t("Add service");
-    $(".add").onclick = () => service();
-    if (v)
-      $(".edit").onclick = () => {
-        edit = !edit;
-        search.value = "";
-        render();
-      };
+    dropdown($(".add"), [
+      ["Add new service", "newservice", "service", () => service()],
+      ["Add new view", "newview", "view", () => editView(true)],
+    ]);
+    const toggleServices = () => {
+      edit = !edit;
+      search.value = "";
+      render();
+      $(".edit").focus();
+    };
+    if (edit) $(".edit").onclick = toggleServices;
+    else
+      dropdown($(".edit"), [
+        ["Edit view", "rename", "view", layoutEditor],
+        ["Edit services", "editservices", "service", toggleServices],
+      ]);
   }
   const tabs = s.Views.map((v) => v.Name);
   if (admin) tabs.push(t("Auto · Hosts"));
@@ -1082,13 +1171,13 @@ function render() {
     const el = document.createElement("section");
     el.dataset.span = g.Span || 1;
     el.innerHTML = "<h3>" + esc(g.Name) + "</h3>";
-    if (edit) {
+    if (edit && v) {
       el.querySelector("h3").innerHTML = btn(g.Name + " ✎");
       el.querySelector("button").onclick = () => {
         if (!selected) group(g);
       };
     }
-    const items = edit ? [...g.Items, ""] : g.Items;
+    const items = edit && v ? [...g.Items, ""] : g.Items;
     items.forEach((id, k) => {
       const d = find(id);
       if ((d && !matches(d)) || (!id && search.value)) return;
@@ -1100,7 +1189,7 @@ function render() {
         b.title = d.Description || d.URL;
         if (edit) {
           b.dataset.id = id;
-          source(b);
+          if (v) source(b);
           b.onclick = () => {
             if (!selected) service(d);
           };
@@ -1121,7 +1210,7 @@ function render() {
       );
     if (!search.value || el.querySelector("a, .cell")) grid.append(el);
   }
-  if (edit) {
+  if (edit && v) {
     grid.insertAdjacentHTML("beforeend", btn("New group", "outline newgroup"));
     $(".newgroup").onclick = () => group();
   }

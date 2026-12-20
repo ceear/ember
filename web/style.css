@@ -909,3 +909,50 @@ body:has(.dark) {
 #ember .layoutSide .row strong {
   overflow-wrap: anywhere;
 }
+#ember #actions {
+  position: relative;
+}
+#ember .tool[aria-expanded="true"] {
+  border-color: var(--brand);
+  background: var(--tint);
+  color: var(--violet);
+}
+#ember .dropdown {
+  position: absolute;
+  z-index: 10;
+  inset: auto 0 auto auto;
+  top: calc(100% + 8px);
+  min-width: 215px;
+  width: max-content;
+  max-width: calc(100vw - 42px);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 5px;
+  box-shadow:
+    0 12px 30px #18152a1c,
+    0 2px 6px #18152a0d;
+}
+#ember .dropdown button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 43px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-weight: 500;
+}
+#ember .dropdown button:focus-visible {
+  background: var(--tint);
+  color: var(--violet);
+  outline: 1px solid var(--brand);
+}
+#ember .dropdown svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--violet);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}

@@ -30,7 +30,7 @@ EMBER_ADDR defaults to :8080.
 
 ## Use
 
-- Add services with **+**. Drag pending items into a group or tap an item
+- Use **+ → Add new service** or **+ → Add new view**. Drag pending items into a group or tap an item
   and then its destination. Drop onto **Only here** or **Everywhere**
   to ignore. Restore items from **Collection → Ignored**.
 - Each manual view has independent groups, slots and exclusions. Edit mode
@@ -44,14 +44,14 @@ EMBER_ADDR defaults to :8080.
   then select a result or press Enter. Custom icon URLs are loaded directly
   by each viewer's browser. Use trusted HTTPS images without private tokens.
 - Collection lists pending and ignored services. Containers without a URL
-  are labeled inventory only. To change placed services, enable Edit and
+  are labeled inventory only. To change placed services, choose **Edit → Edit services** and
   select the service in its view. Appearance, density and language take
   effect immediately.
   Logos belong to their respective owners. Check each mark's license before use.
 
 ## Per-view layout
 
-Open **Settings → Edit view**. Select Auto or 1–8 columns, an independent
+Open **Edit → Edit view**. Select Auto or 1–8 columns, an independent
 mobile setting (Auto, 1 or 2), row height, alignment, width and spacing.
 Changes apply immediately to the current view, including Auto · Hosts.
 The preview shows the column count that fits the current screen.
