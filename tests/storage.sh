@@ -26,7 +26,7 @@ api() { curl -fsS -H 'X-Ember: 1' -b "$work/cookies" "$@"; }
 start
 api "$url/state" | python3 -c 'import json,sys; s=json.load(sys.stdin); s.update(Dark=True,Compact=True); s["Views"][0]["Name"]="Persistence test"; print(json.dumps(s))' |
   api -X PUT --data-binary @- "$url/state"
-api -d '{"Name":"Sample","Endpoint":"http://proxy.example.org:2375","Address":"example.org","Minutes":0}' "$url/hosts/save"
+api -d '{"Name":"Sample","Endpoint":"http://proxy.example.org:2375","Address":"192.0.2.11","Minutes":0}' "$url/hosts/save"
 compose stop ember
 mkdir "$work/data"
 compose cp ember:/data/. - | tar --no-same-owner -x -C "$work/data"

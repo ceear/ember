@@ -17,10 +17,11 @@ import (
 type environment struct {
 	ID, Name, APIURL                       string
 	Enabled, Connected, LocalDockerEnabled *bool
-	AgentHost                              struct{ Hostname string }
+	AgentHost                              struct{ Hostname, PublicIP string }
 }
 
 type environmentStatus struct {
+	Issue             string `json:",omitempty"`
 	ID, Name, Address string
 	Count             int
 	Failed            bool
@@ -31,24 +32,53 @@ type inventory struct {
 	items []Service
 }
 
-func validAddress(s string) bool { return dnsName.MatchString(s) || net.ParseIP(s) != nil }
+func hostIP(s string) string {
+	ip := net.ParseIP(s)
+	if ip == nil || !ip.IsGlobalUnicast() {
+		return ""
+	}
+	return ip.String()
+}
 
-func (e environment) address(h Host) string {
-	if s := h.Overrides[e.ID]; s != "" {
-		return s
-	}
-	candidates := []string{e.AgentHost.Hostname}
-	if u, err := url.Parse(e.APIURL); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
-		candidates = append(candidates, u.Hostname())
-	}
-	if e.ID == "0" {
-		if u, err := url.Parse(h.Endpoint); err == nil {
-			candidates = append(candidates, u.Hostname())
+// Arcane reports the tunnel peer as publicIp. Shared peers may be proxies.
+func privatePeers(envs []environment) map[string]string {
+	owners := make(map[string]string)
+	for _, e := range envs {
+		ip := net.ParseIP(e.AgentHost.PublicIP)
+		if !ip.IsPrivate() {
+			continue
+		}
+		addr := ip.String()
+		if _, seen := owners[addr]; seen {
+			owners[addr] = ""
+		} else {
+			owners[addr] = e.ID
 		}
 	}
-	for _, s := range append(candidates, e.Name) {
-		if validAddress(s) && s != "localhost" && !net.ParseIP(s).IsLoopback() {
-			return s
+	peers := make(map[string]string)
+	for addr, id := range owners {
+		if id != "" && id != "0" {
+			peers[id] = addr
+		}
+	}
+	return peers
+}
+
+func (e environment) address(h Host) string {
+	if s := hostIP(h.Overrides[e.ID]); s != "" {
+		return s
+	}
+	if ip := hostIP(e.AgentHost.Hostname); ip != "" {
+		return ip
+	}
+	if u, err := url.Parse(e.APIURL); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
+		if ip := hostIP(u.Hostname()); ip != "" {
+			return ip
+		}
+	}
+	if e.ID == "0" {
+		if u, err := url.Parse(h.Endpoint); err == nil && net.ParseIP(u.Hostname()).IsPrivate() {
+			return hostIP(u.Hostname())
 		}
 	}
 	return ""
@@ -121,7 +151,9 @@ func collect(h Host) ([]inventory, scanStatus, error) {
 		return nil, scanStatus{}, err
 	}
 	var status scanStatus
+	peers := privatePeers(envs)
 	seen := map[string]bool{}
+	hostnames := map[string]string{}
 	for _, e := range envs {
 		if !dnsName.MatchString(e.ID) || seen[e.ID] {
 			return nil, status, errors.New("invalid Arcane environment")
@@ -133,7 +165,14 @@ func collect(h Host) ([]inventory, scanStatus, error) {
 		if e.Name == "" {
 			e.Name = e.ID
 		}
-		status.Environments = append(status.Environments, environmentStatus{ID: e.ID, Name: e.Name, Address: e.address(h), Failed: e.Connected != nil && !*e.Connected && e.ID != "0"})
+		if name := strings.TrimSpace(e.AgentHost.Hostname); name != "" && net.ParseIP(name) == nil {
+			hostnames[e.ID] = name
+		}
+		addr := e.address(h)
+		if addr == "" {
+			addr = peers[e.ID]
+		}
+		status.Environments = append(status.Environments, environmentStatus{ID: e.ID, Name: e.Name, Address: addr, Failed: e.Connected != nil && !*e.Connected && e.ID != "0"})
 	}
 	// Isolate each agent. Only complete snapshots may mark services missing.
 	batches := make([]inventory, len(status.Environments))
@@ -150,16 +189,32 @@ func collect(h Host) ([]inventory, scanStatus, error) {
 			s.Failed = true
 			containers, err := arcaneList[Container](ctx, h, root+"/"+s.ID+"/containers")
 			if err != nil {
+				s.Issue = reason(err)
 				return
 			}
+			var networks []dockerNetwork
+			if needsNetworks(containers) {
+				lookup, cancel := context.WithTimeout(ctx, 3*time.Second)
+				networks, err = arcaneList[dockerNetwork](lookup, h, root+"/"+s.ID+"/networks")
+				cancel()
+				if err != nil {
+					s.Issue = "Network lookup · " + reason(err)
+				}
+			}
+			direct := directNetworks(networks)
 			node := Host{Name: "arcane:" + h.Name + "/" + s.ID, Address: s.Address}
 			var items []Service
 			for _, c := range containers {
 				if len(c.Names) == 0 || c.Names[0] == "" {
+					s.Issue = "Invalid container response"
 					return
 				}
-				d := candidate(node, c)
+				d := networkCandidate(node, c, direct)
 				d.Host = s.Name
+				d.Hostname = hostnames[s.ID]
+				if d.catalogImage != "" && imageDigest.MatchString(c.ImageID) {
+					d.imagePath = root + "/" + s.ID + "/images/" + c.ImageID
+				}
 				items = append(items, d)
 			}
 			batches[i] = inventory{node, items}

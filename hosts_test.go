@@ -44,7 +44,7 @@ func TestManagedHost(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	payload := map[string]any{"Name": "sample", "Endpoint": upstream.URL, "Address": "example.org", "Minutes": 0}
+	payload := map[string]any{"Name": "sample", "Endpoint": upstream.URL, "Address": "192.0.2.11", "Minutes": 0}
 	send("hosts", nil, false, 403)
 	send("hosts/save", payload, false, 403)
 	send("hosts/test", payload, true, 200)
@@ -104,7 +104,7 @@ func TestUploadTransport(t *testing.T) {
 }
 
 func TestDockerConnectionModes(t *testing.T) {
-	c := connection{Host: Host{Name: "Local", Address: "nas.home", inline: true}}
+	c := connection{Host: Host{Name: "Local", Address: "192.0.2.12", inline: true}}
 	for _, endpoint := range []string{"http://socket-proxy:2375", "http://192.0.2.1:2375", "https://docker:2376", socketEndpoint} {
 		c.Endpoint = endpoint
 		if !validConnection(c) {

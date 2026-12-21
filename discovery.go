@@ -11,8 +11,11 @@ import (
 
 	"net"
 	"net/http"
+	"net/url"
 	"os"
+	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,11 +27,17 @@ type Host struct {
 	Name, Endpoint, Address, CA, Cert, Key string
 	inline                                 bool
 }
+type dockerNetwork struct{ ID, Driver string }
 type Container struct {
-	Names  []string
-	Image  string
-	Labels map[string]string
-	Ports  []struct {
+	NetworkSettings struct {
+		Networks map[string]struct{ NetworkID, IPAddress, GlobalIPv6Address string }
+	}
+	HostConfig     struct{ NetworkMode string }
+	State          string
+	Names          []string
+	Image, ImageID string
+	Labels         map[string]string
+	Ports          []struct {
 		IP, Type                string
 		PublicPort, PrivatePort int
 	}
@@ -36,7 +45,32 @@ type Container struct {
 
 var domain = regexp.MustCompile("Host[(][\x60\x22]([a-zA-Z0-9.-]+)[\x60\x22][)]")
 
+func needsNetworks(containers []Container) bool {
+	for _, c := range containers {
+		for _, ep := range c.NetworkSettings.Networks {
+			if ep.NetworkID != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func directNetworks(networks []dockerNetwork) map[string]bool {
+	ids := map[string]bool{}
+	for _, n := range networks {
+		if n.ID != "" && (n.Driver == "macvlan" || n.Driver == "ipvlan") {
+			ids[n.ID] = true
+		}
+	}
+	return ids
+}
+
 func candidate(h Host, c Container) Service {
+	return networkCandidate(h, c, nil)
+}
+
+func networkCandidate(h Host, c Container, direct map[string]bool) Service {
 	l := c.Labels
 	name := strings.TrimPrefix(c.Names[0], "/")
 	source := name
@@ -44,16 +78,46 @@ func candidate(h Host, c Container) Service {
 		source = project + "/" + service + "/" + l["com.docker.compose.container-number"]
 		name = service
 	}
-	if title := l["org.opencontainers.image.title"]; title != "" {
+	fallbackName := name
+	if title := imageLabel(l, "title", "name"); title != "" {
 		name = title
+		// Some projects give the dashboard and its agent the same image title.
+		if strings.EqualFold(path.Base(imageRepository(c.Image)), title+"-agent") {
+			name += " Agent"
+		}
 	}
-	d := Service{ID: rand.Text(), Name: name, Host: h.Name, Source: h.Name + "/" + source, Description: l["org.opencontainers.image.description"]}
+	d := Service{RuntimeState: c.State, fallbackName: fallbackName, HostIP: hostIP(h.Address), ID: rand.Text(), Name: name, Host: h.Name, Source: h.Name + "/" + source, Description: imageLabel(l, "description", "description"), Image: metadata(c)}
+	for _, ep := range c.NetworkSettings.Networks {
+		if !direct[ep.NetworkID] {
+			continue
+		}
+		ip := net.ParseIP(ep.IPAddress)
+		if !ip.IsPrivate() {
+			ip = net.ParseIP(ep.GlobalIPv6Address)
+		}
+		addr := ""
+		if ip.IsPrivate() {
+			addr = ip.String()
+		}
+		if d.DirectIP && d.HostIP != addr {
+			d.HostIP = ""
+			break
+		}
+		d.HostIP, d.DirectIP = addr, true
+	}
+	if d.DirectIP {
+		// HostIP is the service target, which can differ from its Docker host.
+		d.DockerHostIP = hostIP(h.Address)
+	}
+	d.Project = l["com.docker.compose.project"]
 	if d.Description == "" {
 		d.Description = c.Image
 	}
-	if link := l["ember.url"]; webURL(link) {
-		d.URL = link
-		return d
+	for _, key := range []string{"ember.url", "satama.url"} {
+		if link := l[key]; webURL(link) {
+			d.URL = link
+			return d
+		}
 	}
 	routes := map[string]bool{}
 	for k, v := range l {
@@ -68,10 +132,42 @@ func candidate(h Host, c Container) Service {
 			}
 		}
 	}
-	if len(routes) == 0 && h.Address != "" {
+	if len(routes) == 0 && d.DirectIP {
+		if d.HostIP == "" || c.State != "running" {
+			return d
+		}
+		// The proxy listeners are not the Zoraxy dashboard.
+		repo := imageRepository(c.Image)
+		if repo == "zoraxydocker/zoraxy" {
+			d.webTargets = []string{net.JoinHostPort(d.HostIP, "8000")}
+			return d
+		}
 		for _, p := range c.Ports {
-			if p.Type != "tcp" || p.PublicPort == 0 || p.IP == "127.0.0.1" || p.IP == "::1" {
+			if p.Type != "tcp" || p.PrivatePort < 1 || p.PrivatePort > 65535 {
 				continue
+			}
+			addr := net.JoinHostPort(d.HostIP, strconv.Itoa(p.PrivatePort))
+			if !slices.Contains(d.webTargets, addr) {
+				d.webTargets = append(d.webTargets, addr)
+			}
+			if len(d.webTargets) > 8 {
+				d.webTargets = nil
+				break
+			}
+		}
+		if len(d.webTargets) == 0 {
+			d.catalogImage = repo
+		}
+		return d
+	}
+	if len(routes) == 0 && d.HostIP != "" {
+		for _, p := range c.Ports {
+			if p.Type != "tcp" || p.PublicPort < 1 || p.PublicPort > 65535 || net.ParseIP(p.IP).IsLoopback() {
+				continue
+			}
+			addr := net.JoinHostPort(d.HostIP, strconv.Itoa(p.PublicPort))
+			if net.ParseIP(d.HostIP).IsPrivate() && !slices.Contains(d.webTargets, addr) {
+				d.webTargets = append(d.webTargets, addr)
 			}
 			scheme := "http"
 			switch p.PrivatePort {
@@ -81,7 +177,7 @@ func candidate(h Host, c Container) Service {
 			default:
 				continue
 			}
-			routes[scheme+"://"+net.JoinHostPort(h.Address, strconv.Itoa(p.PublicPort))] = true
+			routes[scheme+"://"+addr] = true
 		}
 	}
 	if len(routes) == 1 {
@@ -90,6 +186,17 @@ func candidate(h Host, c Container) Service {
 				d.URL = u
 			}
 		}
+	}
+	// Without a mapping, only host networking puts the application's
+	// internal listener directly on the Docker host's address.
+	if len(routes) == 0 && c.HostConfig.NetworkMode == "host" && c.State == "running" &&
+		net.ParseIP(d.HostIP).IsPrivate() {
+		for _, p := range c.Ports {
+			if p.PublicPort > 0 {
+				return d
+			}
+		}
+		d.catalogImage = imageRepository(c.Image)
 	}
 	return d
 }
@@ -167,10 +274,22 @@ func discover(h Host) ([]Service, error) {
 	if containers == nil {
 		return nil, fmt.Errorf("empty Docker response")
 	}
+	var networks []dockerNetwork
+	if needsNetworks(containers) {
+		if r, err := client.Get(endpoint + "/v1.47/networks"); err == nil {
+			defer r.Body.Close()
+			if r.StatusCode == http.StatusOK {
+				if json.NewDecoder(io.LimitReader(r.Body, 16<<20)).Decode(&networks) != nil {
+					networks = nil
+				}
+			}
+		}
+	}
+	direct := directNetworks(networks)
 	var out []Service
 	for _, c := range containers {
 		if len(c.Names) > 0 {
-			out = append(out, candidate(h, c))
+			out = append(out, networkCandidate(h, c, direct))
 		}
 	}
 	return out, nil
@@ -187,15 +306,26 @@ func merge(s *State, h Host, items []Service) {
 			exists = true
 			d.ID = old.ID
 			d.Ignored = old.Ignored
-			if old.Manual {
-				old.Missing = false
-				s.Services[i] = old
-			} else {
-				if d.URL == "" {
+			d.KeepPending = old.KeepPending
+			d.Icon, d.NoIcon = old.Icon, old.NoIcon
+			d.ShowHost = old.ShowHost
+			d.ExtraURL = old.ExtraURL
+			if s.placed(old.ID) && d.NoWeb {
+				d.URL = old.URL
+			}
+			if old.KeepPending || s.placed(old.ID) {
+				d.NoWeb = false
+			}
+			d.applyEdits(old)
+			if d.URL == "" && (!d.DirectIP || s.placed(old.ID)) {
+				// Preserve existing placements and explicit routes. Unplaced legacy
+				// host:port guesses must not bypass the IP-only placement dialog.
+				u, err := url.Parse(old.URL)
+				if err == nil && (u.Port() == "" || hostIP(u.Hostname()) != "" || s.placed(old.ID)) {
 					d.URL = old.URL
 				}
-				s.Services[i] = d
 			}
+			s.Services[i] = d
 			break
 		}
 		if !exists {
@@ -207,4 +337,15 @@ func merge(s *State, h Host, items []Service) {
 			s.Services[i].Missing = true
 		}
 	}
+}
+
+func (s *State) placed(id string) bool {
+	for _, v := range s.Views {
+		for _, g := range v.Groups {
+			if slices.Contains(g.Items, id) {
+				return true
+			}
+		}
+	}
+	return false
 }

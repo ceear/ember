@@ -19,7 +19,7 @@ func TestArcaneManager(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/agents":
 			if r.URL.Query().Get("start") == "0" {
-				w.Write([]byte(`{"success":true,"data":[{"id":"a","name":"First","agentHost":{"hostname":"one.example.org"}}],"pagination":{"hasNextPage":true}}`))
+				w.Write([]byte(`{"success":true,"data":[{"id":"a","name":"First","agentHost":{"hostname":"192.0.2.11"}}],"pagination":{"hasNextPage":true}}`))
 			} else {
 				w.Write([]byte(`{"data":[{"id":"b","name":"Second"},{"id":"0","localDockerEnabled":false}]}`))
 			}
@@ -61,7 +61,7 @@ func TestArcaneManager(t *testing.T) {
 		}
 		return w.Body.Bytes()
 	}
-	h := Host{Kind: "arcane", Name: "Manager", Endpoint: manager.URL + "/api", APIKey: "sample-key", Overrides: map[string]string{"b": "two.example.org"}}
+	h := Host{Kind: "arcane", Name: "Manager", Endpoint: manager.URL + "/api", APIKey: "sample-key", Overrides: map[string]string{"b": "192.0.2.12"}}
 	send("/test", h, 200)
 	if state, _ := a.load(); len(state.Services) != 0 {
 		t.Fatal("test imported services")
@@ -74,7 +74,7 @@ func TestArcaneManager(t *testing.T) {
 	send("/test", hosts[0], 200)
 	send("/scan", hosts[0], 200)
 	s, _ := a.load()
-	if len(s.Services) != 3 || s.Services[0].URL != "http://one.example.org:8001" || s.Services[1].URL != "https://two.example.org:9001" || s.Services[2].URL != "https://files.example.org" || s.Services[1].Host != "Second" {
+	if len(s.Services) != 3 || s.Services[0].URL != "http://192.0.2.11:8001" || s.Services[1].URL != "https://192.0.2.12:9001" || s.Services[2].URL != "https://files.example.org" || s.Services[1].Host != "Second" {
 		t.Fatal(s.Services)
 	}
 	partial.Store(true)
@@ -107,5 +107,48 @@ func TestArcaneLegacyAndRedirect(t *testing.T) {
 	_, report, err := collect(Host{Kind: "arcane", Endpoint: manager.URL, APIKey: "sample-key"})
 	if err != nil || !report.Failed || len(report.Environments) != 1 {
 		t.Fatal(report, err)
+	}
+}
+
+func TestArcanePrivatePeers(t *testing.T) {
+	var envs []environment
+	if err := json.Unmarshal([]byte(`[
+		{"id":"0","agentHost":{"publicIp":"10.0.0.1"}},
+		{"id":"a","agentHost":{"publicIp":"192.168.1.10"}},
+		{"id":"b","agentHost":{"publicIp":"10.0.0.2"}},
+		{"id":"c","agentHost":{"publicIp":"10.0.0.2"}},
+		{"id":"d","agentHost":{"publicIp":"203.0.113.1"}},
+		{"id":"e","agentHost":{"publicIp":"127.0.0.1"}},
+		{"id":"f","agentHost":{"publicIp":"fd00::42"}},
+		{"id":"g","agentHost":{"publicIp":"invalid"}}
+	]`), &envs); err != nil {
+		t.Fatal(err)
+	}
+	peers := privatePeers(envs)
+	if len(peers) != 2 || peers["a"] != "192.168.1.10" || peers["f"] != "fd00::42" {
+		t.Fatal(peers)
+	}
+}
+
+func TestHostIPWithoutPort(t *testing.T) {
+	e := environment{ID: "0", Name: "Example"}
+	e.AgentHost.Hostname = "node.example.org"
+	manager := Host{Endpoint: "https://manager.example.org"}
+	if e.address(manager) != "" {
+		t.Fatal("hostname used as host IP")
+	}
+	manager.Overrides = map[string]string{"0": "192.0.2.12"}
+	host := Host{Name: "Lab", Address: e.address(manager)}
+	d := candidate(host, Container{Names: []string{"/homeassistant"}})
+	if d.URL != "" || d.HostIP != "192.0.2.12" {
+		t.Fatal(d)
+	}
+	s := initial()
+	d.URL = "http://192.0.2.12:8123"
+	d.Manual = true
+	s.Services = append(s.Services, d)
+	merge(&s, host, []Service{candidate(host, Container{Names: []string{"/homeassistant"}})})
+	if s.Services[0].URL != d.URL {
+		t.Fatal("lost manually assigned port")
 	}
 }

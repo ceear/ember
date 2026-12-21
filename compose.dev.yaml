@@ -1,0 +1,14 @@
+name: ember-dev
+services:
+  ember:
+    build: .
+    environment:
+      EMBER_PASSWORD: ${EMBER_PASSWORD:?Set a local development password}
+      EMBER_DEV_WEB: /live
+    ports:
+      - "127.0.0.1:8099:8080"
+    volumes:
+      - dashboard-data:/data
+      - ./web:/live:ro
+volumes:
+  dashboard-data:

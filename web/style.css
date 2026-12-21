@@ -39,8 +39,7 @@
   flex: none;
 }
 #ember .logo svg {
-  color: #bb79ff;
-  width: 30px;
+  width: 32px;
   height: 32px;
 }
 #ember button,
@@ -180,24 +179,20 @@
   padding: 4px;
   min-height: 54px;
 }
-#ember .action {
-  background: #7735bb;
-  color: white;
-}
 #ember .tags {
   font-size: 12px;
   color: var(--violet);
 }
 #ember .fields {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr));
   margin: 15px 0;
 }
 #ember .fields input,
 #ember .fields select {
   display: block;
-  margin-top: 5px;
+  margin-top: 4px;
   width: 100%;
 }
 #ember .icons {
@@ -294,12 +289,32 @@
   background: var(--tint);
   color: var(--violet);
 }
-#ember .action,
-#ember .action:hover {
-  background: linear-gradient(130deg, #8952ef, #7031cd);
-  box-shadow: 0 3px 8px #6924ba30;
+#ember .action {
+  background: #7138c9;
   color: white;
   font-weight: 550;
+}
+#ember .action:hover {
+  background: #5e2eac;
+  color: white;
+}
+#ember dialog :focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+#ember dialog .end {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+}
+#ember dialog .end:hover {
+  background: var(--soft);
+  color: var(--fg);
 }
 #ember .cell {
   min-height: 51px;
@@ -351,38 +366,31 @@
 #ember .top {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 20px;
-  background: linear-gradient(115deg, var(--tint), var(--panel) 76%);
+  gap: 8px;
+  padding: 12px 16px 12px 18px;
   border-bottom: 1px solid var(--line);
 }
 #ember .top strong {
-  font-size: 19px;
-  letter-spacing: -0.4px;
-}
-#ember .symbol {
-  border-radius: 13px;
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  background: var(--panel);
-  color: var(--violet);
-  font-size: 24px;
-  box-shadow: 0 2px 7px #55258520;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.25px;
 }
 #ember .content {
-  padding: 18px;
+  padding: 16px 18px;
   overflow: auto;
-  overscroll-behavior: contain;
+}
+#ember .content > :first-child {
+  margin-top: 0;
+}
+#ember .content > :last-child {
+  margin-bottom: 0;
 }
 #ember .box {
-  padding: 15px;
+  padding: 12px;
   margin: 12px 0;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 2px 5px #18152a09;
+  border-radius: 10px;
 }
 #ember .switcher {
   display: flex;
@@ -449,12 +457,24 @@
   border-radius: 3px;
 }
 #ember .bottom {
+  position: sticky;
+  bottom: 0;
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-  padding: 14px 18px;
+  padding: 11px 18px;
   border-top: 1px solid var(--line);
-  background: var(--soft);
+  background: var(--panel);
+}
+#ember .bottom button,
+#ember dialog :is(.delete, .removeHost, .unplace) {
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 550;
+}
+#ember .bottom button:not(.action) {
+  border-color: var(--line);
 }
 #ember .tools {
   position: absolute;
@@ -474,7 +494,7 @@
 }
 #ember .entry {
   border-bottom: 1px solid var(--line);
-  padding: 9px 0;
+  padding: 4px 0;
 }
 #ember .entry button {
   font-size: 13px;
@@ -483,18 +503,138 @@
   grid-template-columns: 1fr;
 }
 #ember .fields label {
+  font-size: 13px;
   font-weight: 550;
 }
-#ember .fields input {
+#ember .fields input,
+#ember .fields select {
+  font-size: 14px;
   font-weight: 400;
+  padding: 6px 10px;
+}
+#ember .serviceOrigin {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 12px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--soft);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#ember .serviceOrigin div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  align-items: baseline;
+}
+#ember .serviceOrigin dt {
+  color: var(--muted);
+}
+#ember .serviceOrigin dd {
+  margin: 0;
+  font-weight: 550;
+  user-select: text;
+}
+#ember .serviceOrigin div:only-child {
+  grid-column: 1 / -1;
+}
+#ember .serviceOrigin .imageDetails {
+  grid-column: 1 / -1;
+  min-width: 0;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+#ember .imageDetails dd {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+}
+#ember .imageDetails :is(span, b) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#ember .imageDetails span {
+  margin-right: auto;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+#ember .imageDetails b {
+  flex: none;
+  max-width: 32%;
+  padding: 1px 5px;
+  font-size: 11px;
+  border-radius: 5px;
+  color: var(--violet);
+  background: var(--tint);
+}
+#ember .imageDetails a {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 23px;
+  height: 24px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+#ember .imageDetails a:is(:hover, :focus-visible) {
+  color: var(--violet);
+  background: var(--tint);
+}
+#ember .imageDetails svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+@media (max-width: 470px) {
+  #ember .imageDetails dd {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  #ember .imageDetails span {
+    flex-basis: 100%;
+  }
+  #ember .imageDetails b {
+    max-width: 52%;
+    margin-right: auto;
+  }
+}
+#ember .fields .showHost {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 400;
+}
+#ember .showHost input {
+  margin: 0;
+  padding: 0;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--violet);
 }
 @container (max-width:440px) {
   #ember .content,
   #ember .top {
     padding: 12px;
   }
-  #ember .symbol {
-    display: none;
+  #ember .bottom {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  #ember .bottom button {
+    padding-inline: 8px;
   }
   #ember aside {
     padding: 5px;
@@ -522,7 +662,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
   gap: 10px;
 }
-#ember .inbox button {
+#ember .inbox .svc {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -530,28 +670,125 @@
   cursor: grab;
   box-shadow: 0 2px 5px #17103609;
 }
+#ember .pendingProject {
+  position: relative;
+  min-width: 0;
+  display: grid;
+}
+#ember .pendingProject .svc {
+  padding-right: 31px;
+}
+#ember .projectShortcut {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: var(--accent);
+}
+#ember .projectShortcut:hover,
+#ember .projectShortcut:focus-visible {
+  background: var(--wash);
+  color: var(--accent);
+}
+#ember .projectShortcut svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+#ember .projectShortcut span {
+  display: none;
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  top: calc(100% + 3px);
+  width: max-content;
+  max-width: 166px;
+  overflow-wrap: anywhere;
+  background: var(--fg);
+  color: var(--panel);
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  pointer-events: none;
+}
+#ember .projectShortcut:is(:hover, :focus-visible) span {
+  display: block;
+}
+#ember .clearProject {
+  margin-top: 12px;
+  color: var(--violet);
+  overflow-wrap: anywhere;
+}
 #ember .grip {
   color: var(--muted);
   font-size: 18px;
 }
 #ember .targets {
-  display: flex;
-  align-items: center;
+  position: fixed;
+  z-index: 8;
+  inset: auto 0 calc(16px + env(safe-area-inset-bottom));
+  width: min(460px, 94vw);
+  margin: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  flex-wrap: wrap;
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 12px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: 0 6px 26px #17133126;
+}
+#ember:has(.targets:not([hidden])) main {
+  padding-bottom: calc(108px + env(safe-area-inset-bottom));
 }
 #ember .targets button {
-  flex: auto;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 50px;
+  padding: 6px;
   border: 1px dashed var(--line);
-  background: var(--panel);
-  padding: 7px;
+  border-radius: 11px;
+  background: var(--bg);
+  color: inherit;
+  font-size: 13px;
+  white-space: normal;
+}
+#ember .targets svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+#ember .targets button:is(:hover, .over, :focus-visible) {
+  color: var(--violet);
+  background: var(--tint);
+  border-color: var(--brand);
+  outline: 1px solid var(--brand);
+}
+#ember .targets button:last-child:is(:hover, .over, :focus-visible) {
+  color: #b42439;
+  background: #fff0f2;
+  border-color: #df5267;
+  outline-color: #df5267;
+}
+#ember.dark .targets button:last-child:is(:hover, .over, :focus-visible) {
+  background: #462831;
+  color: #ffabb7;
 }
 #ember.choosing section,
-#ember.choosing .targets button,
 #ember .inbox [aria-pressed="true"] {
   outline: 1px dashed var(--brand);
   outline-offset: 3px;
@@ -559,7 +796,6 @@
   cursor: pointer;
 }
 #ember.choosing section:hover,
-#ember.choosing .targets button:hover,
 #ember.choosing .over,
 #ember .inbox [aria-pressed="true"] {
   background: var(--tint);
@@ -578,27 +814,30 @@ body:has(.dark) {
   min-height: 100vh;
 }
 #ember dialog {
+  overscroll-behavior: contain;
   background: var(--panel);
   color: var(--fg);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 14px;
   padding: 0;
   width: min(510px, 94vw);
   max-height: 94dvh;
   box-shadow: 0 12px 60px #17133133;
 }
 #ember dialog::backdrop {
-  background: #18152640;
-  backdrop-filter: blur(3px);
+  background: #18152652;
+}
+html:has(#ember dialog[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
 }
 #ember dialog.side {
   margin: 1dvh 1vw 1dvh auto;
   height: 98dvh;
   max-height: 98dvh;
 }
-#ember .bottom {
-  position: sticky;
-  bottom: 0;
+#ember dialog:has(input[type="password"][name="Password"]) {
+  width: min(390px, 94vw);
 }
 #ember a {
   color: inherit;
@@ -626,17 +865,29 @@ body:has(.dark) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#ember .targets button {
-  border-color: var(--muted);
-}
 #ember nav button:last-child {
   margin-left: 0;
 }
-#ember nav button.collection {
-  margin-left: auto;
+#ember .tool.collection {
+  position: relative;
+  overflow: visible;
+}
+#ember .collectionCount {
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 12px;
+  background: #7136d5;
+  color: white;
+  font: 700 11px/18px system-ui, sans-serif;
+  box-shadow: 0 0 0 2px var(--bg);
+  pointer-events: none;
 }
 #ember .entry .svc {
-  flex: 1;
+  flex: 1 1 120px;
+  min-width: 0;
 }
 #ember .empty {
   grid-column: 1/-1;
@@ -651,8 +902,65 @@ body:has(.dark) {
   gap: 6px;
   flex-wrap: wrap;
 }
-#ember .entry select {
-  max-width: 150px;
+#ember .entryActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+#ember .entryActions .entryIcon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--muted);
+}
+#ember .entryActions .entryInfo {
+  width: 28px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  cursor: help;
+}
+#ember .entryInfo:is(:hover, :focus-visible, [aria-describedby]) {
+  color: var(--violet);
+  background: var(--tint);
+}
+#ember #originTip {
+  position: fixed;
+  z-index: 10;
+  width: min(390px, calc(94vw - 20px));
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 5px 20px #17133126;
+  background: var(--panel);
+}
+#ember #originTip .serviceOrigin {
+  background: transparent;
+  padding: 10px 12px;
+}
+#ember .entryActions .addGroup,
+#ember .entryActions .addURL {
+  color: var(--violet);
+  background: var(--tint);
+}
+#ember .entryIcon:hover,
+#ember .entryIcon:focus-within {
+  color: var(--violet);
+  border-color: var(--brand);
+}
+#ember .entryActions .place {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
 }
 #ember .icons button {
   overflow-wrap: anywhere;
@@ -680,6 +988,15 @@ body:has(.dark) {
 }
 #ember header {
   gap: 14px;
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  margin-block: -10px;
+  padding-block: 10px;
+  background: var(--bg);
+}
+#ember :is(nav, .tray, main) :is(button, a) {
+  scroll-margin-top: 68px;
 }
 #ember .logo {
   margin-right: 0;
@@ -713,7 +1030,8 @@ body:has(.dark) {
     background 0.15s,
     color 0.15s;
 }
-#ember .tool svg {
+#ember .tool svg,
+#ember .entryIcon svg {
   width: 19px;
   height: 19px;
   fill: none;
@@ -736,12 +1054,43 @@ body:has(.dark) {
   padding: 4px 6px;
 }
 #ember .notice {
-  max-width: min(410px, 94vw);
+  width: min(388px, 94vw);
+  padding: 18px;
 }
-#ember .notice strong {
-  font-size: 16px;
-  white-space: pre-line;
+#ember .noticeBody {
   overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+#ember .noticeBody strong {
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.15px;
+}
+#ember .noticeBody p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 6px 0 0;
+}
+#ember .notice .bottom {
+  position: static;
+  padding: 16px 0 0;
+  border: none;
+}
+#ember .confirm .action {
+  background: #be3038;
+}
+#ember .confirm .action:hover {
+  background: #a1212a;
+}
+#ember dialog :is(.delete, .removeHost) {
+  color: #b42330;
+}
+#ember.dark dialog :is(.delete, .removeHost) {
+  color: #ff9399;
+}
+#ember dialog :is(.delete, .removeHost):hover {
+  background: #e5485017;
 }
 #ember .preview {
   display: flex;
@@ -789,6 +1138,9 @@ body:has(.dark) {
   filter: invert(1);
 }
 @container (max-width:550px) {
+  #ember :is(nav, .tray, main) :is(button, a) {
+    scroll-margin-top: 116px;
+  }
   #ember header label {
     order: 5;
     min-width: 100%;
@@ -808,6 +1160,7 @@ body:has(.dark) {
   }
   #ember .logo svg {
     width: 22px;
+    height: 22px;
   }
   #ember .tool {
     width: 34px;
@@ -1000,7 +1353,6 @@ body:has(.dark) {
   display: none;
 }
 #ember .removeHost {
-  color: var(--violet);
   margin-left: auto;
 }
 #ember .fields input[type="file"] {
@@ -1023,25 +1375,15 @@ body:has(.dark) {
   font-weight: 550;
 }
 #ember dialog.settingsDialog {
-  width: min(930px, 95vw);
+  width: min(880px, 95vw);
   max-width: 100vw;
-  height: min(630px, 94dvh);
+  height: min(590px, 94dvh);
   overflow: hidden;
 }
 #ember .settingsDialog form {
   height: 100%;
   display: flex;
   flex-direction: column;
-}
-#ember .settingsDialog .top {
-  background: var(--panel);
-  padding: 16px 24px;
-}
-#ember .settingsDialog .symbol {
-  background: var(--tint);
-  box-shadow: none;
-  width: 38px;
-  height: 38px;
 }
 #ember .settingsDialog svg {
   width: 18px;
@@ -1055,7 +1397,7 @@ body:has(.dark) {
 }
 #ember .settingsDialog .content {
   display: grid;
-  grid-template-columns: 246px minmax(0, 1fr);
+  grid-template-columns: 222px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
@@ -1075,7 +1417,7 @@ body:has(.dark) {
   text-transform: uppercase;
   letter-spacing: 1.3px;
   font-size: 11px;
-  margin: 27px 12px 10px;
+  margin: 20px 12px 8px;
 }
 #ember .settingsLink,
 #ember .settingsNav .logout,
@@ -1108,15 +1450,15 @@ body:has(.dark) {
   display: none;
 }
 #ember .settingsBody {
-  padding: 28px 32px;
+  padding: 22px 24px;
   overflow: auto;
   overscroll-behavior: contain;
 }
 #ember .settingsBody h2 {
   color: inherit;
   text-transform: none;
-  font-size: 25px;
-  letter-spacing: -0.8px;
+  font-size: 21px;
+  letter-spacing: -0.45px;
   margin: 0 0 5px;
   outline: none;
 }
@@ -1140,7 +1482,7 @@ body:has(.dark) {
   align-items: center;
   flex-wrap: wrap;
   font-weight: 600;
-  padding: 18px;
+  padding: 14px;
   margin: 0;
 }
 #ember .prefRow span {
@@ -1193,7 +1535,7 @@ body:has(.dark) {
 }
 @media (max-width: 740px) {
   #ember dialog.settingsDialog {
-    width: min(510px, 100vw);
+    width: min(510px, 100%);
     height: 100dvh;
     max-height: 100dvh;
     margin: 0 0 0 auto;
@@ -1204,14 +1546,13 @@ body:has(.dark) {
     flex-direction: column;
   }
   #ember .settingsDialog .top {
-    padding: 14px 16px;
+    padding: 10px 14px;
   }
   #ember .settingsBody {
     padding: 20px 16px;
   }
   #ember .settingsNav,
-  #ember .overview .settingsBody,
-  #ember .settingsDialog:not(.overview) .symbol {
+  #ember .overview .settingsBody {
     display: none;
   }
   #ember .overview .settingsNav {
@@ -1256,18 +1597,25 @@ body:has(.dark) {
     display: none;
   }
 }
-#ember .viewLink {
-  background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 12px;
-  display: grid;
-  gap: 7px;
-  overflow-wrap: anywhere;
+#ember .dualLink {
+  position: relative;
 }
-#ember .viewLink strong {
+#ember .dualLink a {
+  display: block;
+}
+#ember .dualLink a:first-child::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+#ember .dualLink a:last-child {
+  position: relative;
+}
+#ember .dualLink a:last-child small {
   color: var(--violet);
-  font-size: 13px;
+}
+#ember .dualLink a:hover small {
+  text-decoration: underline;
 }
 #ember .slotChoices {
   max-height: 48dvh;
@@ -1329,4 +1677,251 @@ body:has(.dark) {
     border-radius: 0 0 12px 12px;
     border-top: none;
   }
+}
+#ember .tray .morePending {
+  margin-left: auto;
+  color: var(--violet);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: normal;
+}
+#ember .collectionSearch {
+  margin-bottom: 8px;
+}
+#ember .projectBlock {
+  margin-top: 12px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+}
+#ember .projectHeading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0 6px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#ember .projectCount {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+#ember .projectBlock .entry {
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--fg) 9%, transparent);
+}
+#ember .projectTint {
+  --accent: hsl(var(--project-hue) 65% 48%);
+  --wash: color-mix(in srgb, var(--accent) 10%, var(--panel));
+}
+#ember.dark .projectTint {
+  --accent: hsl(var(--project-hue) 70% 66%);
+  --wash: color-mix(in srgb, var(--accent) 15%, var(--panel));
+}
+#ember .projectBlock.projectTint {
+  background: var(--wash);
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--panel));
+}
+#ember .projectTint .projectHeading::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: none;
+  background: var(--accent);
+  border-radius: 50%;
+}
+#ember .serviceAddress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.5rem;
+  gap: 12px;
+}
+#ember .serviceAddress label {
+  min-width: 0;
+}
+#ember .portFields {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  gap: 12px;
+}
+#ember .portFields label {
+  min-width: 0;
+}
+#ember .linkPreview {
+  overflow-wrap: anywhere;
+  color: var(--violet);
+}
+@media (max-width: 530px) {
+  #ember .portFields {
+    grid-template-columns: 1fr 1fr;
+  }
+  #ember .portFields label:nth-child(2) {
+    grid-row: 1;
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 740px) {
+  #ember .settingsNav .activityTab { border-radius: 0; border-top: 0; }
+}
+#ember .logTools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto 34px;
+  gap: 6px;
+  margin: 15px 0;
+}
+#ember .logTools :is(input, select, button), #ember .logMore {
+  min-width: 0;
+  font-size: 13px;
+  padding: 6px 8px;
+  height: 34px;
+}
+#ember .logRefresh { display: grid; place-content: center; }
+#ember .logItems {
+  font-size: 13px;
+  overflow-anchor: none;
+}
+#ember .logDay {
+  padding: 8px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+#ember .logEntry { border-bottom: 1px solid var(--line); }
+#ember .logEntry summary {
+  display: grid;
+  grid-template-columns: 7px 61px auto minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 10px 8px;
+  list-style: none;
+  border-radius: 6px;
+}
+#ember .logEntry summary::-webkit-details-marker { display: none; }
+#ember .logEntry summary:hover { background: var(--soft); }
+#ember .logEntry :is(time, .logContext, .logPanelTitle span) {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+#ember .logEntry summary strong, #ember .logContext {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#ember .logContext {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+}
+#ember .logContext span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#ember .logCount {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--violet);
+  background: var(--tint);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+#ember .logDot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+#ember .logDot.warn { background: #d78c14; }
+#ember .logDot.error { background: #e44357; }
+#ember .logEntry summary svg { color: var(--muted); width: 15px; }
+#ember .logEntry[open] {
+  margin-block: 4px;
+  border-radius: 9px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--brand);
+}
+#ember .logEntry[open] summary {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--tint);
+  color: var(--violet);
+  border-radius: 6px 6px 0 0;
+}
+#ember .logEntry[open] summary svg { transform: rotate(90deg); color: inherit; }
+#ember .logPanel {
+  padding: 12px 14px;
+  overflow-wrap: anywhere;
+}
+#ember .logPanelTitle {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 5px;
+  color: var(--violet);
+}
+#ember .logEvents { margin-top: 10px; }
+#ember .logEvent {
+  display: flex;
+  gap: 9px;
+  padding: 7px 5px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+#ember .logEvent .logDot { flex: none; margin-top: 5px; }
+#ember .logEvent small { margin: 2px 0 0; font-size: 12px; }
+#ember .logEvent.logHit { background: var(--tint); }
+@media (max-width: 840px) {
+  #ember .logTools { grid-template-columns: 1fr 1fr; }
+  #ember .logTools input { grid-column: 1/-1; padding-right: 38px; }
+  #ember .logTools .logRefresh {
+    grid-area: 1 / 2;
+    justify-self: end;
+    width: 34px;
+  }
+  #ember .logTools input { grid-row: 1; }
+  #ember .logEntry summary {
+    grid-template-columns: 7px 56px minmax(0, 1fr) 16px;
+    gap: 2px 7px;
+  }
+  #ember .logEntry summary svg { grid-area: 1 / 4; }
+  #ember .logContext { grid-column: 3 / 5; justify-content: flex-start; }
+  #ember .logContext:has(> span:only-child:empty) { display: none; }
+}
+#ember .backupBox {
+  padding: 14px;
+  margin-top: 12px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+#ember .backupBox p { margin: 0 0 12px; }
+#ember .backupBox small { margin: 9px 0 0; }
+#ember .backupCounts {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 16px 0;
+  font-size: 13px;
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+#ember .backupCounts :is(td, th) {
+  padding: 7px 3px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+#ember .backupCounts :is(td, th):first-child { width: 39%; text-align: left; }
+#ember .backupCounts td:last-child, #ember .backupWarning {
+  color: var(--violet);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+#ember .backupStatus:not(:empty) { margin: 12px 0; color: var(--violet); }
+@media (max-width: 740px) {
+  #ember .settingsNav .backupTab { border-radius: 0; border-top: 0; }
 }

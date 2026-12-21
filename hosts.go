@@ -24,6 +24,7 @@ type scanStatus struct {
 	Failed           bool
 }
 type hostSummary struct {
+	Setup                            bool
 	MutualTLS                        bool
 	Kind                             string
 	Overrides                        map[string]string
@@ -34,6 +35,7 @@ type hostSummary struct {
 	scanStatus
 }
 type connection struct {
+	Setup, RequireTLS bool
 	Host
 	Minutes int
 	Version string
@@ -41,7 +43,7 @@ type connection struct {
 }
 
 func (c connection) summary() hostSummary {
-	out := hostSummary{MutualTLS: c.Cert != "", Kind: c.Kind, Overrides: c.Overrides, Name: c.Name, Endpoint: c.Endpoint, Address: c.Address, Version: c.Version, Minutes: c.Minutes, File: !c.inline, scanStatus: c.Status}
+	out := hostSummary{Setup: c.Setup, MutualTLS: c.Cert != "" || c.RequireTLS, Kind: c.Kind, Overrides: c.Overrides, Name: c.Name, Endpoint: c.Endpoint, Address: c.Address, Version: c.Version, Minutes: c.Minutes, File: !c.inline, scanStatus: c.Status}
 	if cfg, e := hostTLS(c.Host); e == nil && len(cfg.Certificates) > 0 && cfg.Certificates[0].Leaf != nil {
 		out.Expires = cfg.Certificates[0].Leaf.NotAfter.Unix()
 	}
@@ -108,7 +110,7 @@ func validConnection(c connection) bool {
 	if e != nil || (c.Endpoint != socketEndpoint && ((u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || (u.Path != "" && c.Kind != "arcane"))) || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 		return false
 	}
-	if !hostName.MatchString(c.Name) || (c.Kind != "arcane" && !validAddress(c.Address)) {
+	if !hostName.MatchString(c.Name) || (c.Kind != "arcane" && hostIP(c.Address) == "") {
 		return false
 	}
 	switch c.Minutes {
@@ -118,11 +120,11 @@ func validConnection(c connection) bool {
 	}
 	if c.Kind == "arcane" {
 		for id, addr := range c.Overrides {
-			if !dnsName.MatchString(id) || !validAddress(addr) {
+			if !dnsName.MatchString(id) || hostIP(addr) == "" {
 				return false
 			}
 		}
-		return u.Scheme != "unix" && c.CA == "" && c.Cert == "" && c.Key == "" && c.APIKey != "" && len(c.APIKey) <= 4096 && !strings.ContainsAny(c.APIKey, "\r\n ")
+		return u.Scheme != "unix" && c.CA == "" && c.Cert == "" && c.Key == "" && (c.Setup || c.APIKey != "") && len(c.APIKey) <= 4096 && !strings.ContainsAny(c.APIKey, "\r\n ")
 	}
 	if c.Kind != "" || c.APIKey != "" || len(c.Overrides) > 0 {
 		return false
@@ -202,7 +204,11 @@ func (a *Server) hostAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.URL.Path == "/api/hosts/scan" {
-			result := a.scanHost(old)
+			if old.Setup {
+				w.WriteHeader(409)
+				return
+			}
+			result := a.scanHost(old, false)
 			json.NewEncoder(w).Encode(result)
 			return
 		}
@@ -211,6 +217,9 @@ func (a *Server) hostAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, err = a.db.Exec("DELETE FROM docker_hosts WHERE name=?", input.Name)
+		if err == nil {
+			a.record(event{Kind: "system", Connection: input.Name}.entry("info", "Connection removed", ""))
+		}
 	case "/api/hosts/save", "/api/hosts/test":
 		if exists && (!old.inline || input.Version != old.Version) || !exists && input.Version != "" {
 			w.WriteHeader(409)
@@ -229,12 +238,22 @@ func (a *Server) hostAPI(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(c.Endpoint, "https://") && c.CA == "" && c.Cert == "" && c.Key == "" && exists && c.Endpoint == old.Endpoint {
 			c.CA, c.Cert, c.Key = old.CA, old.Cert, old.Key
 		}
+		if old.RequireTLS && c.Cert == "" {
+			w.WriteHeader(400)
+			return
+		}
 		if len(c.Key) > 65536 || len(c.Cert) > 65536 || len(c.CA) > 65536 || !validConnection(c) {
 			w.WriteHeader(400)
 			return
 		}
 		if r.URL.Path == "/api/hosts/test" {
 			_, result, e := collect(c.Host)
+			ev := event{Kind: "system", Connection: c.Name}
+			if e != nil || result.Failed {
+				a.record(ev.entry("error", "Connection test failed", reason(e)))
+			} else {
+				a.record(ev.entry("info", "Connection tested", fmt.Sprint(result.Count)))
+			}
 			if e != nil {
 				w.WriteHeader(502)
 				return
@@ -244,6 +263,9 @@ func (a *Server) hostAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		data, _ := json.Marshal(c)
 		_, err = a.db.Exec("INSERT OR REPLACE INTO docker_hosts(name,config) VALUES(?,?)", c.Name, string(data))
+		if err == nil {
+			a.record(event{Kind: "system", Connection: c.Name}.entry("info", "Connection saved", ""))
+		}
 		if exists && old.Endpoint == c.Endpoint && old.Address == c.Address && old.Cert == c.Cert && old.CA == c.CA && old.APIKey == c.APIKey && maps.Equal(old.Overrides, c.Overrides) && err == nil {
 			w.WriteHeader(204)
 			return
@@ -263,29 +285,48 @@ func (a *Server) hostAPI(w http.ResponseWriter, r *http.Request) {
 }
 
 // A failed scan keeps the previous inventory, count and last successful timestamp.
-func (a *Server) scanHost(c connection) scanStatus {
+func (a *Server) scanHost(c connection, scheduled bool) scanStatus {
+	start := time.Now()
+	base := event{Kind: "scan", Run: rand.Text(), Connection: c.Name}
+	trigger := "Manual scan"
+	if scheduled {
+		trigger = "Scheduled scan"
+	}
+	a.record(base.entry("info", trigger, ""))
+	var changes []event
+	failure := "No available environments"
 	status := c.Status
 	status.Attempt = time.Now().Unix()
 	status.Failed = true
 	batches, result, err := collect(c.Host)
+	if err != nil {
+		failure = reason(err)
+	}
 	if err == nil && result.Failed {
 		status.Environments = result.Environments
 	}
 	if err == nil && !result.Failed {
+		checkImagePorts(c.Host, batches, webEndpoint)
+		catalogTargets(batches, catalogs)
+		checkWebServices(batches, webEndpoint)
+		failure = "Dashboard write failed"
 		for attempt := 0; attempt < 3; attempt++ {
 			s, e := a.load()
 			if e != nil {
 				break
 			}
 			before, _ := json.Marshal(s)
+			previous := append([]Service(nil), s.Services...)
 			for _, b := range batches {
 				merge(&s, b.host, b.items)
 			}
 			after, _ := json.Marshal(s)
 			if !s.valid() {
+				failure = "Invalid dashboard data"
 				break
 			}
-			if string(before) == string(after) || a.store(s) {
+			changes = serviceEvents(base, previous, s.Services)
+			if string(before) == string(after) || a.store(s, changes...) {
 				status.Success = time.Now().Unix()
 				status.Count = result.Count
 				status.Environments = result.Environments
@@ -297,7 +338,39 @@ func (a *Server) scanHost(c connection) scanStatus {
 	raw, _ := json.Marshal(status)
 	if _, e := a.db.Exec("INSERT OR REPLACE INTO scan_status(name,status) VALUES(?,?)", c.Name, string(raw)); e != nil {
 		status.Failed = true
+		failure = "Scan status write failed"
 	}
+	var events []event
+	level := "info"
+	for _, env := range result.Environments {
+		e := base
+		e.Host = env.Name
+		if env.Failed {
+			issue := env.Issue
+			if issue == "" {
+				issue = "Agent disconnected"
+			}
+			events = append(events, e.entry("error", "Environment failed", issue))
+			level = "warn"
+		} else {
+			events = append(events, e.entry("info", "Environment scanned", fmt.Sprint(env.Count)))
+			if env.Issue != "" {
+				events = append(events, e.entry("warn", "Network information unavailable", env.Issue))
+				level = "warn"
+			}
+		}
+	}
+	elapsed := time.Since(start).Round(time.Millisecond).String()
+	if status.Failed {
+		events = append(events, base.entry("error", "Scan failed", failure+" · "+elapsed))
+	} else {
+		action := "Scan completed"
+		if level == "warn" {
+			action = "Scan with warnings"
+		}
+		events = append(events, base.entry(level, action, fmt.Sprintf("%d containers · %d events · %s", result.Count, len(changes), elapsed)))
+	}
+	a.record(events...)
 	return status
 }
 func (a *Server) scan(scheduled bool) string {
@@ -307,6 +380,7 @@ func (a *Server) scan(scheduled bool) string {
 	defer a.hostMu.Unlock()
 	hosts, err := a.connections()
 	if err != nil {
+		a.record(event{Kind: "system"}.entry("error", "Invalid host configuration", ""))
 		return "Check Docker host configuration"
 	}
 	if len(hosts) == 0 {
@@ -314,10 +388,13 @@ func (a *Server) scan(scheduled bool) string {
 	}
 	var report []string
 	for _, c := range hosts {
+		if c.Setup {
+			continue
+		}
 		if scheduled && (c.Minutes == 0 || time.Now().Unix()-c.Status.Attempt < int64(c.Minutes*60)) {
 			continue
 		}
-		result := a.scanHost(c)
+		result := a.scanHost(c, scheduled)
 		text := c.Name + ": "
 		if result.Failed {
 			text += "unavailable"

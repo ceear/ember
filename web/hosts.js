@@ -1,13 +1,34 @@
 // The dashboard state never contains Docker credentials.
+function validHostIP(raw) {
+  const s = (raw || "").trim();
+  if (/^([0-9]{1,3}\.){3}[0-9]{1,3}$/.test(s)) {
+    return (
+      s.split(".").every((n) => String(Number(n)) === n && Number(n) < 256) &&
+      !s.startsWith("127.") &&
+      s !== "0.0.0.0"
+    );
+  }
+  if (!s.includes(":") || !/^[a-f0-9:.]+$/i.test(s)) return false;
+  try {
+    return !["[::]", "[::1]"].includes(new URL("http://[" + s + "]").hostname);
+  } catch {
+    return false;
+  }
+}
 Object.assign(de, {
+  "Review connection": "Verbindung prüfen",
+  "Set host IP": "Host-IP eintragen",
+  "Enter a Docker host IP, not a hostname.":
+    "Bitte die IP-Adresse des Docker-Hosts eingeben.",
+  "Test to list hosts. Enter each missing LAN IP, then save and scan.":
+    "Verbindung testen, fehlende LAN-IPs ergänzen, speichern und scannen.",
   "Manager URL": "Manager-URL",
   "API key": "API-Schlüssel",
   "Use a key with container list access. HTTP sends the key unencrypted.":
     "Einen Schlüssel mit Leserechten für Container verwenden. HTTP überträgt den Schlüssel unverschlüsselt.",
   "Leave blank to keep the key for this URL.":
     "Leer lassen, um den Schlüssel für diese URL zu behalten.",
-  "Test to check host addresses. Override only if needed.":
-    "Zum Prüfen der Hostadressen die Verbindung testen. Adressen nur bei Bedarf ändern.",
+
   "Some hosts unavailable": "Einige Hosts nicht erreichbar",
   "No accessible hosts": "Keine zugänglichen Hosts",
   "Check the manager URL, API key and permissions.":
@@ -54,8 +75,9 @@ Object.assign(de, {
   "File managed": "Dateikonfiguration",
   Containers: "Container",
   Connected: "Verbunden",
-  "Remove host? Discovered services and placements will be kept.":
-    "Host entfernen? Erkannte Dienste und Platzierungen bleiben erhalten.",
+  "Remove connection?": "Verbindung entfernen?",
+  "Discovered services and placements will be kept.":
+    "Erkannte Dienste und Platzierungen bleiben erhalten.",
   "Leave all three fields empty to keep the current certificates.":
     "Alle drei Felder leer lassen, um die bisherigen Zertifikate zu behalten.",
   "Select the three PEM files from the client directory.":
@@ -104,7 +126,7 @@ const hostError = (err) =>
 
 function hostCard(h) {
   const partial = h.Environments?.some((e) => e.Failed);
-  const status = h.Failed
+  const status = h.Setup ? "Review connection" : h.Failed
     ? "Scan failed"
     : partial
       ? "Some hosts unavailable"
@@ -116,7 +138,7 @@ function hostCard(h) {
     '<article class="box hostCard"><div class="row"><strong>' +
     esc(h.Name) +
     '</strong><span class="hostStatus ' +
-    (h.Failed || partial ? "failed" : h.Success ? "ok" : "") +
+    (h.Setup || h.Failed || partial ? "failed" : h.Success ? "ok" : "") +
     '">' +
     t(status) +
     "</span></div><small>" +
@@ -140,7 +162,7 @@ function hostCard(h) {
           '<div class="row"><span class="grow">' +
           esc(e.Name) +
           "<small>" +
-          esc(e.Address) +
+          esc(validHostIP(e.Address) ? e.Address : t("Set host IP")) +
           '</small></span><span class="hostStatus ' +
           (e.Failed ? "failed" : "ok") +
           '">' +
@@ -156,7 +178,7 @@ function hostCard(h) {
         "</small>"
       : "") +
     '<div class="row">' +
-    btn("Scan now", "outline runScan") +
+    (h.Setup ? "" : btn("Scan now", "outline runScan")) +
     (h.File
       ? "<small>" + t("File managed") + "</small>"
       : btn("Edit", "changeHost")) +
@@ -220,12 +242,13 @@ async function hostsPanel(note = "") {
       }
     }
     if (hosts.length) {
-      $(".runAll").onclick = () => scan(hosts);
+      $(".runAll").disabled = hosts.every(h => h.Setup);
+      $(".runAll").onclick = () => scan(hosts.filter(h => !h.Setup));
       $(".refreshHosts").onclick = () => hostsPanel();
     }
     list.querySelectorAll(".hostCard").forEach((el, i) => {
       const h = hosts[i];
-      el.querySelector(".runScan").onclick = () => scan([h]);
+      if (!h.Setup) el.querySelector(".runScan").onclick = () => scan([h]);
       if (!h.File)
         el.querySelector(".changeHost").onclick = () => hostEditor(h);
     });
@@ -316,14 +339,17 @@ function hostEditor(
           .join("") +
         "</div><small>" +
         t(
-          h?.MutualTLS
+          h?.MutualTLS && !h.Setup
             ? "Leave all three fields empty to keep the current certificates."
             : "Select the three PEM files from the client directory.",
         ) +
         "</small>";
+  const browserIP = location.hostname.replace(/^\[|\]$/g, "");
   const address = window.demo
-    ? "node.example.org"
-    : location.hostname.replace(/^\[|\]$/g, "");
+    ? "192.0.2.11"
+    : validHostIP(browserIP)
+      ? browserIP
+      : "";
   const title = arcane
     ? "Arcane Manager"
     : api
@@ -347,16 +373,18 @@ function hostEditor(
           : "<label>" +
             t("API key") +
             '<input type="password" name="APIKey" autocomplete="new-password" ' +
-            (h ? "" : "required") +
+            (h && !h.Setup ? "" : "required") +
             "></label><small>" +
-            (h ? t("Leave blank to keep the key for this URL.") + " " : "") +
+            (h && !h.Setup ? t("Leave blank to keep the key for this URL.") + " " : "") +
             t(
               "Use a key with container list access. HTTP sends the key unencrypted.",
             ) +
             "</small>") +
         selector +
         "<small>" +
-        t("Test to check host addresses. Override only if needed.") +
+        t(
+          "Test to list hosts. Enter each missing LAN IP, then save and scan.",
+        ) +
         '</small></div><div class="fields agents"></div>'
       : '<div class="fields">' +
         input("Name", h?.Name || "Docker", "text", true) +
@@ -364,7 +392,12 @@ function hostEditor(
           ? input("Endpoint URL", h?.Endpoint || localProxy, "url", true)
           : "") +
         '<small class="modeHint"></small>' +
-        input("Service address", h?.Address || address, "text", true) +
+        input(
+          "Docker host IP",
+          h ? (validHostIP(h.Address) ? h.Address : "") : address,
+          "text",
+          true,
+        ) +
         selector +
         "</div>" +
         (api
@@ -388,10 +421,11 @@ function hostEditor(
   const f = form.elements,
     feedback = $(".hostNote"),
     endpoint = f["Endpoint URL"],
-    host = f["Service address"];
+    host = f["Docker host IP"];
   f.Name.readOnly = !!h;
-  f.Name.placeholder = "node-a";
-  let overrides = { ...h?.Overrides };
+  let overrides = Object.fromEntries(
+    Object.entries(h?.Overrides || {}).filter(([, ip]) => validHostIP(ip)),
+  );
   let agentEndpoint = h?.Endpoint;
   function showAgents(rows) {
     $(".agents").innerHTML = (rows || [])
@@ -406,16 +440,14 @@ function hostEditor(
           '" value="' +
           esc(overrides[e.ID] || "") +
           '" placeholder="' +
-          esc(e.Address || t("Service address")) +
+          esc(validHostIP(e.Address) ? e.Address : t("Docker host IP")) +
           '"></label>',
       )
       .join("");
   }
   if (arcane) {
-    f["Manager URL"].placeholder = "https://arcane.example.org";
     showAgents(h?.Environments);
   } else {
-    host.placeholder = "192.0.2.11";
     if (!api)
       $(".modeHint").textContent = t(
         "Requires the socket mount. This gives Ember full control of the Docker host.",
@@ -440,6 +472,7 @@ function hostEditor(
               value === localProxy
                 ? address
                 : new URL(value).hostname.replace(/^\[|\]$/g, "");
+            if (!validHostIP(suggested)) suggested = "";
             host.value = suggested;
           } catch {}
         }
@@ -454,10 +487,9 @@ function hostEditor(
     $(".removeHost").onclick = async () => {
       if (
         await message(
-          h.Name +
-            " · " +
-            t("Remove host? Discovered services and placements will be kept."),
+          t("Remove connection?"),
           "Delete",
+          h.Name + " · " + t("Discovered services and placements will be kept."),
         )
       )
         send("delete");
@@ -475,6 +507,7 @@ function hostEditor(
     feedback.textContent = t("Checking…");
     try {
       if (action !== "delete") {
+        if (!arcane && !validHostIP(body.Address)) throw Error("ip");
         if (
           !body.Name ||
           (!arcane && !body.Address) ||
@@ -500,12 +533,13 @@ function hostEditor(
             throw Error("400");
           if (!window.demo) {
             body.APIKey = f.APIKey.value.trim();
-            if (!body.APIKey && body.Endpoint !== h?.Endpoint)
+            if (!body.APIKey && (h?.Setup || body.Endpoint !== h?.Endpoint))
               throw Error("400");
           }
           if (agentEndpoint && body.Endpoint !== agentEndpoint) overrides = {};
           else
             for (const el of form.querySelectorAll("[data-agent]")) {
+              if (el.value.trim() && !validHostIP(el.value)) throw Error("ip");
               if (el.value.trim())
                 overrides[el.dataset.agent] = el.value.trim();
               else delete overrides[el.dataset.agent];
@@ -540,7 +574,7 @@ function hostEditor(
               .filter(([, file]) => file);
             if (
               (selected.length ||
-                (h?.MutualTLS && h.Endpoint !== body.Endpoint)) &&
+                (h?.MutualTLS && (h.Setup || h.Endpoint !== body.Endpoint))) &&
               selected.length !== 3
             )
               throw Error("400");
@@ -579,9 +613,11 @@ function hostEditor(
         );
     } catch (err) {
       feedback.textContent =
-        arcane && ["400", "502"].includes(err.message)
-          ? t("Check the manager URL, API key and permissions.")
-          : hostError(err);
+        err.message === "ip"
+          ? t("Enter a Docker host IP, not a hostname.")
+          : arcane && ["400", "502"].includes(err.message)
+            ? t("Check the manager URL, API key and permissions.")
+            : hostError(err);
     } finally {
       form.inert = false;
     }

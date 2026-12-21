@@ -4,6 +4,26 @@ const $ = (s) => document.querySelector(s),
   form = $("form"),
   search = $("header input");
 const de = {
+  Source: "Quelle",
+  Website: "Website",
+  Documentation: "Dokumentation",
+  "Source code": "Quellcode",
+  "Service details": "Dienstinformationen",
+  Hostname: "Hostname",
+  "Host IP": "Host-IP",
+  "Compose project": "Compose-Projekt",
+  Manual: "Manuell",
+  "Editing access": "Bearbeitungsrechte",
+  "Sign-in to edit": "Anmeldung zum Bearbeiten",
+  "Applies to all browsers": "Gilt für alle Browser",
+  Required: "Erforderlich",
+  Optional: "Optional",
+  "Allow editing without signing in?": "Bearbeiten ohne Anmeldung erlauben?",
+  "Anyone who can reach Ember will see all discovered services and can change or remove dashboard entries. Connection settings still require sign-in.": "Alle mit Zugriff auf Ember sehen sämtliche erkannten Dienste und können Dashboard-Einträge ändern oder entfernen. Die Verbindungseinstellungen bleiben passwortgeschützt.",
+  "Allow editing": "Bearbeiten erlauben",
+  "Editing access changed. Sign in and try again.": "Keine Bearbeitungsrechte mehr. Bitte anmelden und erneut versuchen.",
+  "The dashboard changed. Check the latest view and try again.": "Das Dashboard wurde zwischenzeitlich geändert. Bitte die aktuelle Ansicht prüfen und erneut versuchen.",
+  "Invalid dashboard data. Changes were not saved.": "Ungültige Dashboard-Daten. Änderungen wurden nicht gespeichert.",
   "Add new service": "Neuen Dienst anlegen",
   "Add new view": "Neue Ansicht anlegen",
   "Edit services": "Dienste bearbeiten",
@@ -60,12 +80,19 @@ const de = {
   "Edit service": "Dienst bearbeiten",
   Description: "Beschreibung",
   Delete: "Löschen",
-  "Delete service?": "Dienst löschen?",
+  "Delete from Ember": "Aus Ember löschen",
+  "Delete service from Ember?": "Dienst aus Ember löschen?",
+  "This removes the service and its links from every view.":
+    "Der Dienst und seine Links werden aus allen Ansichten entfernt.",
+  "Services stay in the collection.": "Die Dienste bleiben in der Sammlung.",
   Collection: "Sammlung",
   Pending: "Noch zuordnen",
   All: "Alle",
   Ignored: "Ignoriert",
+  "No web response": "Keine Web-Antwort",
   Ignore: "Ignorieren",
+  "Ignore here": "Hier ignorieren",
+  "Ignore everywhere": "Überall ignorieren",
   "Only here": "Nur hier",
   Everywhere: "Überall",
   Restore: "Wiederherstellen",
@@ -78,19 +105,17 @@ const de = {
   Move: "Verschieben",
   "Remove from view": "Aus Ansicht entfernen",
   Unassigned: "Ohne Host",
+  "Show host on dashboard": "Host in der Übersicht anzeigen",
   "No matches": "Keine Treffer",
   "No services yet": "Noch keine Dienste",
   "Search icons": "Icons suchen",
   "No icon": "Kein Icon",
+  Automatic: "Automatisch",
   "Sign-in failed": "Anmeldung fehlgeschlagen",
   "Could not save. Reloading current data.":
     "Speichern fehlgeschlagen. Daten werden neu geladen.",
   Add: "Hinzufügen",
   Close: "Schließen",
-  "View URL": "Ansichts-URL",
-  "Only in": "Nur in",
-  "Leave blank to use the default URL.":
-    "Leer lassen, um die Standard-URL zu verwenden.",
   "Grid slots": "Rasterplätze",
   "Only empty slots at the end can be removed.":
     "Nur leere Plätze am Ende lassen sich entfernen.",
@@ -111,7 +136,22 @@ const de = {
   "Current view": "Aktuelle Ansicht",
   "Scan Docker": "Docker abfragen",
   "No Docker hosts configured": "Keine Docker-Hosts konfiguriert",
-  "Inventory only": "Nur Inventar",
+
+  Port: "Port",
+  Protocol: "Protokoll",
+  "Container IP": "Container-IP",
+  "Docker host IP": "Docker-Host-IP",
+  "Full URL": "Vollständige URL",
+  "IP and port": "IP und Port",
+  "Suggested port · Web check passed": "Portvorschlag · Web-Check erfolgreich",
+  "Enter a valid host IP and port.": "Gültige Host-IP und Port eingeben.",
+  "No host IP found. Enter an IP or URL.": "Keine Host-IP gefunden. IP oder URL eingeben.",
+  "Add link": "Link ergänzen",
+  "Open Collection": "Sammlung öffnen",
+  "Clear project filter": "Projektfilter entfernen",
+  "Save and add": "Speichern und hinzufügen",
+
+  "More in Collection": "Weitere in der Sammlung",
   "Connection failed": "Verbindung fehlgeschlagen",
 };
 let lang = localStorage.lang || "en",
@@ -119,8 +159,27 @@ let lang = localStorage.lang || "en",
   index = Number(sessionStorage.view || 0),
   edit = false,
   selected = "",
-  busy = false,
-  catalog;
+  busy = false;
+const iconKey = (name) => name.toLowerCase().replace(/[\s._-]+/g, "");
+const suggestions = new Map();
+const catalogReady = fetch("icons.json")
+  .then((response) => response.json())
+  .then((names) => {
+    for (const source of ["simple", "selfhst"]) {
+      for (const path of names) {
+        if (!path.startsWith(source + "/")) continue;
+        const key = iconKey(path.split("/")[1]);
+        if (!suggestions.has(key)) suggestions.set(key, path);
+      }
+    }
+    return names;
+  })
+  .catch(() => null);
+function suggestIcon(name) {
+  const title = name.split(/[.:|–—]\s+|\s+[-(]/, 1)[0];
+  return suggestions.get(iconKey(name)) || suggestions.get(iconKey(title)) ||
+    suggestions.get(iconKey(title.replace(/ Agent$/i, ""))) || "";
+}
 const t = (k) => (lang === "de" ? de[k] || k : k);
 const esc = (x) =>
   String(x ?? "")
@@ -131,9 +190,9 @@ const uid = () =>
   Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
 const btn = (label, cls = "") =>
   '<button type="button" class="' + cls + '">' + esc(t(label)) + "</button>";
-const input = (name, value = "", type = "text", required = false) =>
+const input = (name, value = "", type = "text", required = false, label = name) =>
   "<label>" +
-  esc(t(name)) +
+  esc(t(label)) +
   '<input name="' +
   name +
   '" type="' +
@@ -146,11 +205,11 @@ const input = (name, value = "", type = "text", required = false) =>
 const view = () => s.Views[index];
 const find = (id) => s.Services.find((d) => d.ID === id);
 const includes = (v, id) => v.Groups.some((g) => g.Items.includes(id));
+const pendingLimit = 20;
 const pending = (d) =>
-  !d.Ignored &&
-  d.URL &&
-  !view().Hidden.includes(d.ID) &&
-  !includes(view(), d.ID);
+  !d.Ignored && !d.NoWeb &&
+  !view()?.Hidden.includes(d.ID) &&
+  (view() ? !includes(view(), d.ID) : !d.URL);
 function validURL(raw) {
   try {
     const u = new URL(raw);
@@ -171,19 +230,24 @@ const image = (icon) =>
         '" src="/icons/' +
         esc(icon) +
         '">';
-function viewURL(d) {
-  const links = view()?.Links;
-  return links && Object.hasOwn(links, d.ID) ? links[d.ID] : d.URL;
-}
-function item(d) {
-  return (
-    (d.Icon ? image(d.Icon) : '<b class="mark">' + esc(d.Name[0]) + "</b>") +
-    "<span>" +
-    esc(d.Name) +
+function item(d, { collection = false, showHost = false, linked = false } = {}) {
+  const icon = d.NoIcon ? "" : d.Icon || suggestIcon(d.Name);
+  const detail = d.URL.replace(/^https?:\/\//, "") || d.HostIP || (collection ? "" : d.Host);
+  const primary = esc(d.Name) +
+    (showHost && d.Host ? " (" + esc(d.Host) + ")" : "") +
     (d.Missing ? " · " + t("Missing") : "") +
-    "<small>" +
-    esc(viewURL(d).replace(/^https?:\/\//, "") || d.Host) +
-    "</small></span>"
+    (detail ? "<small>" + esc(detail) + "</small>" : "");
+  const extra = d.ExtraURL
+    ? "<small>" + esc(d.ExtraURL.replace(/^https?:\/\//, "")) + "</small>"
+    : "";
+  const link = (url, text) =>
+    '<a href="' + esc(url) + '" title="' + esc(url) +
+    '" target="_blank" rel="noopener noreferrer">' + text + "</a>";
+  return (
+    (icon ? image(icon) : '<b class="mark">' + esc(d.Name[0]) + "</b>") +
+    "<span>" +
+    (linked ? link(d.URL, primary) + link(d.ExtraURL, extra) : primary + extra) +
+    "</span>"
   );
 }
 async function request(
@@ -200,28 +264,48 @@ async function request(
   if (!r.ok) throw Error(String(r.status));
   return r;
 }
+const canEdit = () => s.Admin || s.OpenEditing;
 async function load() {
   const first = !s;
   s = await (await request("state")).json();
   if (first) {
+    await catalogReady;
     const choices = startupChoices();
     const preferred = choices.findIndex(
       ([id]) => id === (localStorage.startup || localStorage.lastView),
     );
     if (preferred >= 0) index = preferred;
   }
-  if (index > s.Views.length || (!s.Admin && index === s.Views.length))
+  if (index > s.Views.length || (!canEdit() && index === s.Views.length))
     index = 0;
   render();
 }
-function message(text, action) {
+// A backdrop click targets the dialog, as do clicks on its scrollbar.
+function backdrop(event) {
+  const layer = event.target;
+  if (!(layer instanceof HTMLDialogElement) || !layer.open) return null;
+  const { left, right, top, bottom } = layer.getBoundingClientRect();
+  return event.clientX < left || event.clientX >= right ||
+    event.clientY < top || event.clientY >= bottom ? layer : null;
+}
+let pressedBackdrop = null;
+root.addEventListener("pointerdown", (event) => {
+  pressedBackdrop = event.isPrimary && event.button === 0 ? backdrop(event) : null;
+});
+root.addEventListener("pointercancel", () => { pressedBackdrop = null; });
+root.addEventListener("click", (event) => {
+  const layer = pressedBackdrop;
+  pressedBackdrop = null;
+  if (layer && backdrop(event) === layer) layer.close();
+});
+function message(text, action, detail = "") {
   const layer = document.createElement("dialog");
-  layer.className = "notice";
+  layer.className = action ? "notice confirm" : "notice";
   layer.setAttribute("aria-label", text);
   layer.innerHTML =
-    '<div class="top"><div class="symbol">i</div><strong>' +
-    esc(text) +
-    '</strong></div><div class="bottom">' +
+    '<div class="noticeBody"><strong>' + esc(text) + "</strong>" +
+    (detail ? "<p>" + esc(detail) + "</p>" : "") +
+    '</div><div class="bottom">' +
     (action ? btn("Cancel", "cancel") : "") +
     btn(action || "Close", "action") +
     "</div>";
@@ -241,14 +325,19 @@ async function save(keepOpen = false) {
   busy = true;
   root.inert = true;
   if (!keepOpen) dialog.close();
-  selected = "";
+  select("");
   try {
     await request("state", s, "PUT");
     s.Revision++;
     render();
-  } catch {
+  } catch (error) {
     dialog.close();
-    message(t("Could not save. Reloading current data."));
+    const reason = {
+      400: "Invalid dashboard data. Changes were not saved.",
+      403: "Editing access changed. Sign in and try again.",
+      409: "The dashboard changed. Check the latest view and try again.",
+    }[error.message];
+    message(t(reason || "Could not save. Reloading current data."));
     await load();
   } finally {
     busy = false;
@@ -256,10 +345,11 @@ async function save(keepOpen = false) {
   }
 }
 function modal(title, html, submit, side = false) {
-  form.onchange = null;
+  form.onchange = form.onkeydown = form.onpointerdown = dialog.onscroll = null;
   dialog.className = side ? "side" : "";
+  dialog.setAttribute("aria-label", t(title));
   form.innerHTML =
-    '<div class="top"><div class="symbol">◇</div><strong>' +
+    '<div class="top"><strong>' +
     esc(t(title)) +
     "</strong>" +
     btn("×", "end") +
@@ -273,16 +363,18 @@ function modal(title, html, submit, side = false) {
         t(title === "Sign in" ? title : "Save") +
         "</button></div>"
       : "");
-  $(".top button").onclick = () => dialog.close();
+  $(".end").ariaLabel = t("Close");
+  $(".end").onclick = () => dialog.close();
   if (submit) $(".bottom button").onclick = () => dialog.close();
   form.onsubmit = (e) => {
     e.preventDefault();
     if (!submit) return;
     const invalid = [...form.querySelectorAll("input")].find(
       (el) =>
-        !el.validity.valid ||
-        (el.required && !el.value.trim()) ||
-        (el.name === "URL" && !validURL(el.value)),
+        !el.disabled &&
+        (!el.validity.valid ||
+          (el.required && !el.value.trim()) ||
+          (el.name === "URL" && el.type === "url" && !validURL(el.value))),
     );
     if (invalid) {
       invalid.focus();
@@ -316,6 +408,8 @@ Object.assign(de, {
   "Reset all demo changes?": "Alle Änderungen in der Demo zurücksetzen?",
 });
 const settingsIcons = {
+  backup: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
+  activity: "M2 12h5l3-8 4 16 3-8h5",
   updates:
     "M4 10a8 8 0 0 1 14-4l2 3M20 4v5h-5M20 14a8 8 0 0 1-14 4l-2-3M4 20v-5h5",
   general: "M4 6h16M4 12h16M4 18h16M10 4v4M16 10v4M8 16v4",
@@ -355,6 +449,8 @@ function settingsPage(section, html, options = {}) {
   const labels = {
     general: ["General", "Language and startup view"],
     appearance: ["Appearance", "Theme and dashboard density"],
+    backup: ["Backup & restore", "Manual backups"],
+    activity: ["Activity log", "System diagnostics and changes"],
     updates: ["Updates", "Version and releases"],
     docker: ["Docker connections", "Manage discovery sources and hosts"],
   };
@@ -371,9 +467,10 @@ function settingsPage(section, html, options = {}) {
         t("Administration") +
         "</b>" +
         link("docker", "manageHosts") +
+        (window.demo ? "" : link("backup", "backupTab") + link("activity", "activityTab")) +
         link("updates", "updatesTab") +
         btn(window.demo ? "Reset demo" : "Sign out", "logout")
-      : "") +
+      : s.OpenEditing ? btn("Sign in", "adminLogin outline") : "") +
     "</div>";
   const [title, hint] = labels[section];
   const back = options.back || (() => settings());
@@ -394,8 +491,6 @@ function settingsPage(section, html, options = {}) {
     options.submit,
   );
   dialog.className = "settingsDialog" + (options.home ? " overview" : "");
-  $(".top .symbol").innerHTML = settingIcon("general");
-  $(".end").ariaLabel = t("Close");
   $(".top").insertAdjacentHTML("afterbegin", btn("Back", "mobileBack"));
   $(".mobileBack").onclick = back;
   if (options.back) {
@@ -406,6 +501,8 @@ function settingsPage(section, html, options = {}) {
   $(".appearanceTab").onclick = () => settings("appearance");
   $(".settingsNav .chosen").setAttribute("aria-current", "page");
   if (s.Admin) {
+    if ($(".backupTab")) $(".backupTab").onclick = backupPage;
+    if ($(".activityTab")) $(".activityTab").onclick = activityPage;
     $(".updatesTab").onclick = updatesPage;
     $(".manageHosts").onclick = () => hostsPanel();
     $(".logout").insertAdjacentHTML("afterbegin", settingIcon("logout"));
@@ -420,6 +517,7 @@ function settingsPage(section, html, options = {}) {
       location.reload();
     };
   }
+  if ($(".adminLogin")) $(".adminLogin").onclick = signIn;
   if (!options.home) $(".settingsBody h2").focus();
 }
 Object.assign(de, {
@@ -518,8 +616,193 @@ async function updatesPage() {
 
 function startupChoices() {
   const choices = s.Views.map((v) => ["name:" + v.Name, v.Name]);
-  if (s.Admin) choices.push(["auto", t("Auto · Hosts")]);
+  if (canEdit()) choices.push(["auto", t("Auto · Hosts")]);
   return choices;
+}
+Object.assign(de, {
+  "Activity log": "Aktivitätsprotokoll",
+  "System diagnostics and changes": "Systemdiagnose und Änderungen",
+  "Search activity": "Protokoll durchsuchen",
+  "All levels": "Alle Stufen", "All sources": "Alle Quellen",
+  "System": "System", "Scan": "Scan", "Admin": "Admin", "Guest": "Gast",
+  "Warning": "Warnung", "Error": "Fehler", "Refresh": "Aktualisieren",
+  "Scan details": "Scan-Details", "Event details": "Ereignisdetails",
+  "Older entries": "Ältere Einträge", "No matching events": "Keine passenden Ereignisse",
+  "Could not load activity": "Protokoll konnte nicht geladen werden",
+  "Ember started": "Ember gestartet", "Ember stopping": "Ember wird beendet",
+  "Startup failed": "Start fehlgeschlagen", "Shutdown timed out": "Zeitüberschreitung beim Beenden",
+  "HTTP server stopped": "HTTP-Server beendet",
+  "Scheduled scan": "Automatischer Scan gestartet", "Manual scan": "Manueller Scan gestartet",
+  "Scan completed": "Scan abgeschlossen", "Scan failed": "Scan fehlgeschlagen",
+  "Scan with warnings": "Scan mit Warnungen", "Environment failed": "Umgebung ausgefallen",
+  "Environment scanned": "Umgebung gescannt", "Discovered": "Neu entdeckt",
+  "Network information unavailable": "Netzwerkinformationen fehlen",
+  "Agent disconnected": "Agent nicht verbunden", "Connection timed out": "Zeitüberschreitung",
+  "Connection refused": "Verbindung abgelehnt", "Host unreachable": "Host nicht erreichbar",
+  "DNS lookup failed": "DNS-Auflösung fehlgeschlagen", "TLS certificate verification failed": "TLS-Zertifikat ungültig",
+  "Connection or response error": "Verbindungsfehler oder ungültige Antwort",
+  "No available environments": "Keine erreichbaren Umgebungen",
+  "Invalid host configuration": "Ungültige Hostkonfiguration",
+  "Invalid dashboard data": "Ungültige Dashboard-Daten",
+  "Dashboard write failed": "Speichern fehlgeschlagen",
+  "Scan status write failed": "Scanstatus konnte nicht gespeichert werden",
+  "Revision conflict or storage error": "Versionskonflikt oder Speicherfehler",
+  "Service added": "Dienst hinzugefügt", "Service removed": "Dienst entfernt",
+  "Renamed": "Umbenannt", "Rediscovered": "Wiedergefunden",
+  "Description changed": "Beschreibung geändert", "Host changed": "Host geändert",
+  "IP changed": "IP geändert", "Image version": "Image-Version",
+  "Port suggested": "Port vorgeschlagen", "Port suggestion": "Portvorschlag",
+  "Container started": "Container gestartet", "Container stopped": "Container gestoppt",
+  "Container state": "Containerstatus", "Link detected": "Link erkannt",
+  "Link changed": "Link geändert", "Additional URL changed": "Zusätzliche URL geändert",
+  "Icon changed": "Icon geändert", "Host display changed": "Hostanzeige geändert",
+  "Protected fields": "Geschützte Felder", "Restored": "Wiederhergestellt",
+  "Web filter cleared": "Webfilter aufgehoben", "Placement changed": "Zuordnung geändert",
+  "Dashboard saved": "Dashboard gespeichert", "Dashboard save failed": "Speichern fehlgeschlagen",
+  "Sign-in required": "Anmeldung erforderlich", "Editing opened": "Bearbeitung freigegeben",
+  "Connection tested": "Verbindung getestet", "Connection test failed": "Verbindungstest fehlgeschlagen",
+  "Connection saved": "Verbindung gespeichert", "Connection removed": "Verbindung entfernt",
+});
+
+function activityPage() {
+  const options = (key, values) => '<select aria-label="' + t(key) + '">' +
+    Object.entries(values).map(([v, label]) => '<option value="' + v + '">' + t(label) + '</option>').join("") + '</select>';
+  const levels = { "": "All levels", info: "Info", warn: "Warning", error: "Error" };
+  const kinds = { "": "All sources", system: "System", scan: "Scan", edit: "Admin", guest: "Guest" };
+  settingsPage("activity",
+    '<div class="logTools"><input type="search" aria-label="' + t("Search activity") +
+    '" placeholder="' + t("Search activity") + '">' +
+    options("All levels", levels) + options("All sources", kinds) +
+    '<button type="button" class="logRefresh outline" title="' + t("Refresh") + '" aria-label="' +
+    t("Refresh") + '">' + settingIcon("updates") + '</button></div>' +
+    '<div class="logItems"></div><small class="logStatus" role="status"></small>' +
+    btn("Older entries", "logMore outline"));
+  const list = $(".logItems"), status = $(".logStatus"), field = $(".logTools input");
+  const [level, kind] = form.querySelectorAll(".logTools select");
+  const more = $(".logMore"), body = $(".settingsBody");
+  const date = new Intl.DateTimeFormat(lang, { dateStyle: "medium" });
+  const time = new Intl.DateTimeFormat(lang, { timeStyle: "medium", hour12: false });
+  let cursor = "", generation = 0, timer, lastDate = "", term = "";
+  function detailText(e) {
+    if (e.Action === "Protected fields") return e.Detail.split(", ").map(t).join(", ");
+    if (e.Action === "Environment scanned") return e.Detail + (lang === "de" ? " Container" : " containers");
+    if (lang !== "de" || e.Kind !== "scan") return e.Detail;
+    return e.Detail.replace(/^(.*?) · /, (_, part) => t(part) + " · ")
+      .replace(" containers · ", " Container · ").replace(" events · ", " Ereignisse · ");
+  }
+  function mark(e) {
+    return '<span class="logDot ' + esc(e.Level) + '" role="img" aria-label="' + t(levels[e.Level]) +
+      '" title="' + t(levels[e.Level]) + '"></span>';
+  }
+  function row(e) {
+    const day = date.format(e.Time);
+    const heading = day === lastDate ? "" : '<div class="logDay">' + day + '</div>';
+    lastDate = day;
+    const context = [e.Connection, e.Host, e.Service].filter(Boolean).join(" › ");
+    const detail = detailText(e);
+    const title = esc(t(e.Action));
+    const count = e.Run && e.Detail.match(/· (\d+) events ·/)?.[1];
+    const badge = Number(count) > 0
+      ? '<b class="logCount">' + count + " " + (lang === "de"
+          ? (count === "1" ? "Änderung" : "Änderungen")
+          : (count === "1" ? "change" : "changes")) + "</b>"
+      : "";
+    const label = context || detail;
+    const meta = [t(kinds[e.Kind]), day, time.format(e.Time)].join(" · ");
+    const info = [context, detail].filter(Boolean).map(esc).join(" · ");
+    return heading + '<details class="logEntry" data-run="' + esc(e.Run) + '">' +
+      '<summary>' + mark(e) + '<time>' + time.format(e.Time) + '</time><strong>' + title +
+      '</strong><span class="logContext">' + badge + '<span>' + esc(label) + '</span></span>' + settingIcon("next") + '</summary>' +
+      '<div class="logPanel"><div class="logPanelTitle"><b>' + t(e.Run ? "Scan details" : "Event details") +
+      '</b><span>' + esc(meta) + '</span></div><div>' + info + '</div>' +
+      (e.Run ? '<div class="logEvents"></div>' : "") + '</div></details>';
+  }
+  function subrow(e) {
+    const context = [e.Host, e.Service].filter(Boolean).join(" › ");
+    const match = term && [e.Action, e.Host, e.Service, e.Detail].join(" ").toLowerCase().includes(term.toLowerCase());
+    const hit = match || (level.value && level.value === e.Level);
+    return '<div class="logEvent' + (hit ? ' logHit' : '') + '">' + mark(e) +
+      '<div><strong>' + esc(t(e.Action)) + '</strong>' + (context ? " · " + esc(context) : "") +
+      (e.Detail ? '<small>' + esc(detailText(e)) + '</small>' : "") + '</div></div>';
+  }
+  async function expand(entry) {
+    const target = entry.querySelector(".logEvents");
+    if (!target || target.childElementCount || target.ariaBusy === "true") return;
+    target.ariaBusy = "true";
+    target.textContent = "…";
+    try {
+      const events = [];
+      let before = "";
+      do {
+        const params = new URLSearchParams({ run: entry.dataset.run, before });
+        const page = await (await request("activity?" + params)).json();
+        if (!entry.isConnected) return;
+        events.push(...page.slice(0, 100));
+        before = page.length > 100 ? page[99].ID : "";
+      } while (before);
+      const rows = events.reverse().filter(e => !["Scan completed", "Scan failed", "Scan with warnings"].includes(e.Action));
+      target.innerHTML = rows.map(subrow).join("") || t("No matching events");
+    } catch {
+      target.textContent = t("Could not load activity");
+    } finally {
+      target.ariaBusy = "false";
+    }
+  }
+  list.addEventListener("click", (event) => {
+    const entry = event.target.closest("summary")?.parentElement;
+    if (entry?.open) {
+      // Re-anchor the summary after collapsing a long, scrolled scan.
+      const offset = Number(entry.dataset.offset);
+      requestAnimationFrame(() => {
+        if (!entry.open && entry.isConnected && Number.isFinite(offset))
+          body.scrollTop += entry.getBoundingClientRect().top - body.getBoundingClientRect().top - offset;
+      });
+    }
+  });
+  list.addEventListener("toggle", (event) => {
+    const entry = event.target;
+    if (!entry.open) return;
+    const top = entry.getBoundingClientRect().top;
+    entry.dataset.offset = top - body.getBoundingClientRect().top;
+    for (const other of list.querySelectorAll("details[open]")) {
+      if (other !== entry) other.open = false;
+    }
+    const limit = body.getBoundingClientRect().bottom - 165;
+    body.scrollTop += entry.getBoundingClientRect().top - Math.min(top, limit);
+    expand(entry);
+  }, true);
+  async function loadLog(append = false) {
+    clearTimeout(timer);
+    const id = ++generation;
+    if (!append) cursor = "";
+    more.hidden = true;
+    status.textContent = "…";
+    const text = field.value.trim();
+    const translated = lang === "de" && Object.keys(de).find(key => de[key].toLowerCase() === text.toLowerCase());
+    term = translated || text;
+    const params = new URLSearchParams({ q: term, level: level.value, kind: kind.value, overview: 1, before: cursor });
+    try {
+      const events = await (await request("activity?" + params)).json();
+      if (id !== generation || !list.isConnected) return;
+      if (!append) {
+        list.replaceChildren();
+        lastDate = "";
+      }
+      list.insertAdjacentHTML("beforeend", events.slice(0, 100).map(row).join(""));
+      more.hidden = events.length <= 100;
+      cursor = events[99]?.ID || "";
+      status.textContent = list.children.length ? "" : t("No matching events");
+    } catch {
+      if (id === generation) status.textContent = t("Could not load activity");
+    }
+  }
+  more.onclick = () => loadLog(true);
+  $(".logRefresh").onclick = level.onchange = kind.onchange = () => loadLog();
+  field.oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (list.isConnected) loadLog(); }, 180);
+  };
+  loadLog();
 }
 function settings(page = "home") {
   const home = page === "home",
@@ -598,7 +881,15 @@ function settings(page = "home") {
             [["", t("Last opened")], ...startupChoices()],
             localStorage.startup,
           ),
-        )
+        ) +
+        (s.Admin && !window.demo
+          ? group(
+              "Editing access",
+              "Sign-in to edit",
+              "Applies to all browsers",
+              toggle("OpenEditing", ["Required", "Optional"], !!s.OpenEditing),
+            )
+          : "")
       : group(
           "Theme",
           "Color mode",
@@ -636,6 +927,14 @@ function settings(page = "home") {
     (b) =>
       (b.onclick = async () => {
         const key = b.dataset.pref;
+        if (key === "OpenEditing") {
+          if (!s.Admin || s.OpenEditing === !!+b.value) return;
+          if (+b.value && !(await message(
+            t("Allow editing without signing in?"),
+            "Allow editing",
+            t("Anyone who can reach Ember will see all discovered services and can change or remove dashboard entries. Connection settings still require sign-in."),
+          ))) return;
+        }
         if (s.Admin) s[key] = !!+b.value;
         else localStorage[key.toLowerCase()] = b.value;
         render();
@@ -870,7 +1169,7 @@ function editView(create) {
   );
   if ($(".delete"))
     $(".delete").onclick = async () => {
-      if (await message(t("Delete view?"), "Delete")) {
+      if (await message(t("Delete view?"), "Delete", view().Name + " · " + t("Services stay in the collection."))) {
         if (localStorage.startup === "name:" + view().Name)
           localStorage.removeItem("startup");
         s.Views.splice(index, 1);
@@ -884,13 +1183,14 @@ function remove(v, id) {
   for (const g of v.Groups) g.Items = g.Items.map((x) => (x === id ? "" : x));
   v.Hidden = v.Hidden.filter((x) => x !== id);
 }
-async function ignore(id, global) {
+async function ignore(id, global, keepOpen = false) {
   if (global) {
     if (
       s.Views.some((v) => includes(v, id)) &&
       !(await message(
-        find(id).Name + " · " + t("Remove existing placements everywhere?"),
-        "Everywhere",
+        t("Remove existing placements everywhere?"),
+        "Ignore everywhere",
+        find(id).Name,
       ))
     )
       return;
@@ -900,30 +1200,97 @@ async function ignore(id, global) {
     remove(view(), id);
     view().Hidden.push(id);
   }
-  save();
+  await save(keepOpen);
+  return true;
+}
+// Keep paths, queries, fragments and explicit default ports intact.
+function splitServiceURL(raw) {
+  const match = raw.match(/^(https?:\/\/(?:\[[^\]]+\]|[^:/?#@]+)):(\d+)([/?#].*)?$/i);
+  return match
+    ? { address: match[1] + (match[3] || ""), port: match[2] }
+    : { address: raw, port: "" };
+}
+function normalizeAddress(address) {
+  let url = address.trim();
+  if (validHostIP(url) && url.includes(":")) url = "[" + url + "]";
+  if (/^[a-z][\w+.-]*:\/\//i.test(url) && !/^https?:\/\//i.test(url)) return "";
+  if (!/^https?:\/\//i.test(url)) url = "http://" + url;
+  return /^https?:\/\/[^/?#\\]/i.test(url) && validURL(url) ? url : "";
+}
+function enableQuickEdit(card, d) {
+  card.oncontextmenu = (event) => {
+    if (event.shiftKey || event.pointerType === "touch") return;
+    event.preventDefault();
+    select("");
+    service(d);
+  };
+}
+function imageDetails(image) {
+  if (!image?.Name) return "";
+  const seen = new Set();
+  const links = [
+    ["Source code", image.Source, "M8 6l-6 6 6 6m8-12 6 6-6 6M14 4l-4 16"],
+    ["Documentation", image.Docs, "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"],
+    ["Website", image.Website, "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3q-8 9 0 18 8-9 0-18"],
+  ].flatMap(([label, url, path]) => {
+    if (!url || !validURL(url)) return [];
+    const key = new URL(url).href;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return ['<a href="' + esc(key) + '" target="_blank" rel="noopener noreferrer" title="' +
+      t(label) + '" aria-label="' + t(label) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' +
+      path + '"/></svg></a>'];
+  }).reverse().join("");
+  return '<div class="imageDetails"><dt>Image</dt><dd><span title="' + esc(image.Name) + '">' +
+    esc(image.Name) + "</span>" +
+    (image.Version ? '<b title="' + esc(image.Version) + '">' + esc(image.Version) + "</b>" : "") +
+    links + "</dd></div>";
+}
+function serviceOrigin(d) {
+  const connection = d.Source?.split("/")[0];
+  let source = t("Manual");
+  if (connection) {
+    const arcane = connection.startsWith("arcane:");
+    const type = arcane ? "Arcane" : "Docker";
+    const name = (arcane ? connection.slice(7) : connection).trim();
+    source = name && name.toLowerCase() !== type.toLowerCase()
+      ? type + " · " + name : type;
+  }
+  const details = [["Source", source]];
+  if (connection) {
+    details.push(
+      ["Hostname", d.Hostname || d.Host],
+      ["Host IP", d.DirectIP ? d.DockerHostIP : d.HostIP],
+      ["Compose project", d.Project],
+    );
+  }
+  return '<dl class="serviceOrigin">' + details.map(([key, value]) =>
+    "<div><dt>" + t(key) + "</dt><dd>" + esc(value || "—") + "</dd></div>"
+  ).join("") + imageDetails(d.Image) + "</dl>";
 }
 function service(
   d = { ID: uid(), Icon: "", Name: "", Host: "", URL: "", Description: "" },
 ) {
-  const placement = view() && includes(view(), d.ID) ? view() : null;
-  let icon = d.Icon;
+  const { address, port } = splitServiceURL(d.URL || d.SuggestedURL || d.HostIP || "");
+  let automatic = !d.Icon && !d.NoIcon;
+  let icon = automatic ? suggestIcon(d.Name) : d.Icon;
   modal(
     d.Name ? "Edit service" : "Add service",
     '<div class="fields">' +
       input("Name", d.Name, "text", true) +
-      input("URL", d.URL, "url", true) +
-      (placement
-        ? '<div class="viewLink"><strong>' +
-          t("Only in") +
-          " · " +
-          esc(placement.Name) +
-          "</strong>" +
-          input("View URL", placement.Links?.[d.ID] || "", "url") +
-          "<small>" +
-          t("Leave blank to use the default URL.") +
-          "</small></div>"
+      '<div class="serviceAddress">' +
+      input("URL", address, "text", !d.Source || !!d.URL, "URL / IP") +
+      input("Port", port, "number") +
+      "</div>" +
+      (d.Source && !address
+        ? "<small>" + t("No host IP found. Enter an IP or URL.") + "</small>"
         : "") +
-      input("Host", d.Host) +
+      input("ExtraURL", d.ExtraURL || "", "url", false, "URL") +
+      (d.Name ? serviceOrigin(d) : "") +
+      (d.Source ? "" : input("Host", d.Host)) +
+      '<label class="showHost"><input type="checkbox" name="ShowHost"' +
+      (d.ShowHost ? " checked" : "") + ">" +
+      t("Show host on dashboard") + "</label>" +
       input("Description", d.Description) +
       '</div><div class="picker box"><div class="row"><strong>' +
       t("Choose icon") +
@@ -938,17 +1305,27 @@ function service(
       "<small>" +
       t("Your browser loads this image directly.") +
       '</small></div><div class="icons"></div>' +
+      btn("Automatic", "autoIcon") +
       btn("No icon", "clear") +
       "</div>" +
-      (d.Name
-        ? btn("Delete", "delete") +
-          (view() && includes(view(), d.ID)
-            ? btn("Remove from view", "unplace")
-            : "")
-        : ""),
+      (view() && includes(view(), d.ID) ? btn("Remove from view", "unplace outline") : "") +
+      (d.Name && !d.Source ? btn("Delete from Ember", "delete") : ""),
     (data) => {
-      if (!/^https?:\/\//i.test(data.URL)) {
+      const keepLink = d.Source && data.URL === address && data.Port === port;
+      const parts = splitServiceURL(normalizeAddress(data.URL));
+      const number = parts.port || data.Port;
+      data.URL = parts.address;
+      if (number) {
+        if (+number < 1 || +number > 65535) {
+          message(t("Please check this field."));
+          return;
+        }
+        data.URL = data.URL.replace(/^(https?:\/\/[^/?#]+)/i, "$1:" + Number(number));
+      }
+      if (keepLink) data.URL = d.URL;
+      else if (!data.URL || !validURL(data.URL)) {
         form.elements.URL.focus();
+        message(t("Please check this field."));
         return;
       }
       if (
@@ -959,27 +1336,36 @@ function service(
         message(t("Use an HTTP or HTTPS image URL without credentials."));
         return;
       }
-      if (placement) {
-        const link = data["View URL"].trim();
-        if (link && (!validURL(link) || !/^https?:\/\//i.test(link))) {
-          form.elements["View URL"].focus();
-          message(t("Use an HTTP or HTTPS image URL without credentials."));
-          return;
-        }
-        if (link) placement.Links = { ...placement.Links, [d.ID]: link };
-        else if (placement.Links) delete placement.Links[d.ID];
+      const extra = data.ExtraURL.trim();
+      if (extra && (!validURL(extra) || !/^https?:\/\//i.test(extra))) {
+        form.elements.ExtraURL.focus();
+        message(t("Please check this field."));
+        return;
       }
+      d.ExtraURL = extra;
+      d.ShowHost = data.ShowHost === "on";
+      if (data.URL) delete d.SuggestedURL;
       if (!find(d.ID)) s.Services.push(d);
       for (const k of ["Name", "Host", "URL", "Description"]) {
-        const value = data[k].trim();
-        if (d.Source && value !== d[k]) d.Manual = true;
-        d[k] = value;
+        if (k === "Host" && d.Source) continue;
+        if (d.Source && k !== "URL" && data[k] === form.elements[k].defaultValue.replace(/[\r\n]/g, "")) continue;
+        d[k] = data[k].trim();
       }
-      if (d.Source && d.Icon !== icon) d.Manual = true;
-      d.Icon = icon;
+      d.Icon = automatic ? "" : icon;
+      d.NoIcon = !automatic && !icon;
       save();
     },
   );
+  const urlField = form.elements.URL, portField = form.elements.Port;
+  portField.min = 1;
+  portField.max = 65535;
+  urlField.onchange = () => {
+    const parts = splitServiceURL(normalizeAddress(urlField.value));
+    if (parts.port) {
+      urlField.value = parts.address;
+      portField.value = parts.port;
+    }
+  };
   if ($(".unplace"))
     $(".unplace").onclick = () => {
       remove(view(), d.ID);
@@ -987,7 +1373,11 @@ function service(
     };
   if ($(".delete"))
     $(".delete").onclick = async () => {
-      if (await message(t("Delete service?"), "Delete")) {
+      if (await message(
+        t("Delete service from Ember?"),
+        "Delete",
+        d.Name + " · " + t("This removes the service and its links from every view."),
+      )) {
         s.Views.forEach((v) => remove(v, d.ID));
         s.Services = s.Services.filter((x) => x !== d);
         save();
@@ -1001,6 +1391,11 @@ function service(
   let provider = validURL(icon) ? "url" : icon.split("/")[0] || "simple";
   const switches = [...form.querySelectorAll(".switcher button")];
   function mark() {
+    for (const [selector, active] of [[".autoIcon", automatic], [".clear", !automatic && !icon]]) {
+      const button = form.querySelector(selector);
+      button.classList.toggle("picked", active);
+      button.setAttribute("aria-pressed", String(active));
+    }
     preview.innerHTML = icon
       ? image(icon) +
         "<small>" +
@@ -1024,12 +1419,10 @@ function service(
     );
     $(".lookup").hidden = box.hidden = isURL;
     $(".custom").hidden = !isURL;
-    field.placeholder = provider === "mdi" ? "mdi:home-assistant" : "grafana";
     mark();
     if (isURL) return;
-    try {
-      catalog ??= await (await fetch("icons.json")).json();
-    } catch {
+    const catalog = await catalogReady;
+    if (!catalog) {
       box.textContent = t("Connection failed");
       return;
     }
@@ -1045,7 +1438,7 @@ function service(
           x.startsWith(provider + "/") &&
           x.split("/")[1].toLowerCase().replaceAll("-", "").includes(term),
       )
-      .sort((a, b) => a.length - b.length)
+      .sort((a, b) => Number(b === icon) - Number(a === icon) || a.length - b.length)
       .slice(0, term ? 40 : 10);
     box.innerHTML =
       options
@@ -1065,7 +1458,9 @@ function service(
   box.onclick = (e) => {
     const b = e.target.closest("[data-icon]");
     if (b) {
+      automatic = false;
       icon = b.dataset.icon;
+      custom.value = "";
       mark();
     }
   };
@@ -1073,25 +1468,31 @@ function service(
     (b, j) =>
       (b.onclick = () => {
         provider = providers[j];
-        if (provider === "url" && custom.value) icon = custom.value.trim();
-        if (
-          provider !== "url" &&
-          icon === custom.value.trim() &&
-          !validURL(icon) &&
-          icon
-        )
-          icon = d.Icon;
         draw();
       }),
   );
   custom.oninput = () => {
+    automatic = false;
     icon = custom.value.trim();
     if (validURL(icon) || !icon) mark();
     else preview.textContent = t("Image unavailable");
   };
   $(".clear").onclick = () => {
+    automatic = false;
     icon = custom.value = "";
     mark();
+  };
+  function suggest() {
+    if (!automatic) return;
+    icon = suggestIcon(form.elements.Name.value);
+    provider = icon.split("/")[0] || "simple";
+    draw();
+  }
+  form.elements.Name.oninput = suggest;
+  $(".autoIcon").onclick = () => {
+    automatic = true;
+    field.value = custom.value = "";
+    suggest();
   };
   field.onkeydown = (e) => {
     if (e.key === "Enter") {
@@ -1105,12 +1506,235 @@ function service(
   };
   draw();
 }
-function collection(filter = 0) {
-  const blocked = (d) => d.Ignored || view()?.Hidden.includes(d.ID);
-  const entries = s.Services.filter(
-    (d) =>
-      [(view() && pending(d)) || (!d.URL && !blocked(d)), blocked(d)][filter],
+function addURL(d, place, back) {
+  const suggestion = splitServiceURL(d.SuggestedURL || "");
+  modal(
+    "Add link",
+    '<div class="fields"><strong>' +
+      esc(d.Name) +
+      " · " +
+      esc(d.Host) +
+      '</strong><div class="switcher">' +
+      btn("IP and port", "byPort picked") +
+      btn("Full URL", "byURL") +
+      '</div><div class="portFields">' +
+      selectField("Protocol", "Protocol", ["HTTP", "HTTPS"], suggestion.address.startsWith("https://") ? 1 : 0) +
+      input("Docker host IP", d.HostIP || "", "text", true, d.DirectIP ? "Container IP" : "Docker host IP") +
+      input("Port", suggestion.port, "number", true) +
+      '</div><div class="urlFields" hidden>' +
+      input("URL", "", "url", true) +
+      '</div><small class="suggestionHint">' + t("Suggested port · Web check passed") +
+      '</small><small class="linkPreview"></small></div>',
+    () => {
+      const link = readLink();
+      if (!validURL(link)) {
+        message(t("Enter a valid host IP and port."));
+        return;
+      }
+      d.URL = link;
+      delete d.SuggestedURL;
+      search.value = "";
+      if (place) place();
+      else save();
+    },
   );
+  const f = form.elements,
+    port = f.Port,
+    ip = f["Docker host IP"];
+  port.min = 1;
+  port.max = 65535;
+  function readLink() {
+    if (!f.URL.disabled) return f.URL.value.trim();
+    if (!validHostIP(ip.value) || !port.value || !port.validity.valid)
+      return "";
+    const addr = ip.value.trim();
+    return (
+      (f.Protocol.value === "1" ? "https://" : "http://") +
+      (addr.includes(":") ? "[" + addr + "]" : addr) +
+      ":" +
+      port.valueAsNumber
+    );
+  }
+  function preview() {
+    $(".suggestionHint").hidden = !suggestion.port || !f.URL.disabled || readLink() !== d.SuggestedURL;
+    $(".linkPreview").textContent = readLink();
+  }
+  function mode(full) {
+    $(".portFields").hidden = full;
+    $(".urlFields").hidden = !full;
+    $(".byPort").classList.toggle("picked", !full);
+    $(".byURL").classList.toggle("picked", full);
+    for (const field of [ip, port, f.Protocol]) field.disabled = full;
+    f.URL.disabled = !full;
+    preview();
+    (full ? f.URL : ip.value ? port : ip).focus();
+  }
+  for (const field of [ip, port, f.Protocol, f.URL]) field.oninput = preview;
+  $(".byPort").onclick = () => mode(false);
+  $(".byURL").onclick = () => mode(true);
+  if (place) $(".bottom .action").textContent = t("Save and add");
+  $(".bottom button").onclick = back || (() => dialog.close());
+  mode(false);
+}
+const cross = '<path d="M6 6l12 12M18 6L6 18"/>';
+const circled = '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6m0-6l-6 6"/>';
+function collectionActions(d) {
+  const icon = (shape) =>
+    '<svg viewBox="0 0 24 24" aria-hidden="true">' + shape + "</svg>";
+  const label = (action) =>
+    ' title="' + esc(t(action)) + '" aria-label="' + esc(t(action) + " · " + d.Name) + '"';
+  const button = (action, cls, shape) =>
+    '<button type="button" class="entryIcon ' + cls + '"' + label(action) + ">" +
+    icon(shape) + "</button>";
+  const plus = '<path d="M5 12h14M12 5v14"/>';
+  return (
+    (view() ? button("Ignore here", "ignoreHere", cross) : "") +
+    button("Ignore everywhere", "ignoreAll", circled) +
+    (view()
+      ? '<span class="entryIcon addGroup">' + icon(plus) +
+        '<select class="place"' + label("Add") + '>' +
+        '<option value="" disabled selected>' + t("Add") + "</option>" +
+        view().Groups.map((g, i) =>
+          '<option value="' + i + '">' + esc(g.Name) + "</option>",
+        ).join("") + "</select></span>"
+      : button("Add", "addURL", plus))
+  );
+}
+function projectHue(project) {
+  const name = project.toLowerCase();
+  if (name.includes("immich")) return 143;
+  if (name.includes("forgejo")) return 212;
+  let hash = 0;
+  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return hash % 360;
+}
+function setProjectTitle(el, d) {
+  if (!d.Project) return;
+  el.title = [d.Project, el.title].filter(Boolean).join(" · ");
+}
+function projectKey(d) {
+  // The source prefix identifies the Docker connection or Arcane agent.
+  const source = d.Source || "";
+  const host = source.split("/").slice(0, source.startsWith("arcane:") ? 2 : 1).join("/");
+  return JSON.stringify([host, d.Host, d.Project || ""]);
+}
+function projectLabel(d) {
+  return d.Project + (d.Host ? " (" + d.Host + ")" : "");
+}
+function projectGroups(services) {
+  const groups = new Map();
+  for (const d of services) {
+    const key = projectKey(d);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(d);
+  }
+  return [...groups.values()].sort(([a], [b]) =>
+    Number(!a.Project) - Number(!b.Project) ||
+    (a.Project || "").localeCompare(b.Project || "") ||
+    a.Host.localeCompare(b.Host),
+  );
+}
+function collectionInfo(rows, entries) {
+  const tip = form.querySelector("#originTip");
+  let active, timer;
+  function hide() {
+    clearTimeout(timer);
+    active?.removeAttribute("aria-describedby");
+    active = null;
+    tip.hidden = true;
+  }
+  function show(button, d) {
+    hide();
+    if (!button.isConnected || !dialog.open || !button.getClientRects().length) return;
+    active = button;
+    button.after(tip);
+    tip.innerHTML = serviceOrigin(d);
+    tip.hidden = false;
+    button.setAttribute("aria-describedby", tip.id);
+    const rect = button.getBoundingClientRect();
+    const bounds = dialog.getBoundingClientRect();
+    tip.style.maxWidth = (dialog.clientWidth - 16) + "px";
+    const left = rect.left + rect.width / 2 - tip.offsetWidth / 2;
+    const below = rect.bottom + 6;
+    const top = below + tip.offsetHeight <= bounds.bottom - 8
+      ? below : rect.top - tip.offsetHeight - 6;
+    tip.style.left = Math.max(bounds.left + 8, Math.min(left, bounds.left + dialog.clientWidth - tip.offsetWidth - 8)) + "px";
+    tip.style.top = Math.max(bounds.top + 8, top) + "px";
+  }
+  function leave() {
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (!tip.matches(":focus-within")) hide(); }, 180);
+  }
+  tip.onpointerenter = () => clearTimeout(timer);
+  tip.onpointerleave = leave;
+  tip.onfocusout = (event) => {
+    if (!tip.contains(event.relatedTarget) && event.relatedTarget !== active) hide();
+  };
+  rows.forEach((row, i) => {
+    const button = row.querySelector(".entryInfo");
+    const open = () => show(button, entries[i]);
+    button.onpointerenter = (event) => {
+      if (event.pointerType === "touch") return;
+      clearTimeout(timer);
+      if (active === button) return;
+      hide();
+      timer = setTimeout(open, 300);
+    };
+    button.onpointerleave = leave;
+    button.onfocus = () => { if (active !== button && button.matches(":focus-visible")) open(); };
+    button.onblur = (event) => {
+      if (!tip.contains(event.relatedTarget)) hide();
+    };
+    button.onclick = () => active === button ? hide() : open();
+  });
+  form.onpointerdown = (e) => {
+    if (!tip.contains(e.target) && !e.target.closest(".entryInfo")) hide();
+  };
+  form.onkeydown = (e) => {
+    if (e.key === "Escape" && active) {
+      e.preventDefault();
+      if (tip.contains(e.target)) active.focus({ preventScroll: true });
+      hide();
+    }
+  };
+  dialog.onscroll = () => { if (active) hide(); };
+  return hide;
+}
+function collection(filter = 0, query = "", scroll = 0, projectScope = null) {
+  const blocked = (d) => d.Ignored || d.NoWeb || view()?.Hidden.includes(d.ID);
+  const scope = projectScope && projectKey(projectScope);
+  const groups = projectGroups(s.Services.filter((d) =>
+    (!scope || projectKey(d) === scope) && (filter ? blocked(d) : pending(d)),
+  ));
+  const entries = groups.flat();
+  function projectBlock(group) {
+    const project = group[0].Project;
+    const grouped = project && group.length > 1;
+    const rows = group.map((d) =>
+        '<div class="entry"><div class="svc">' +
+        item(d, { collection: true, showHost: !grouped }) +
+        '</div><div class="entryActions">' +
+        '<button type="button" class="entryIcon entryInfo" aria-label="' +
+        esc(t("Service details") + " · " + d.Name) +
+        '"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/>' +
+        '<path d="M12 11v5m0-9v.5"/></svg></button>' +
+        (blocked(d)
+          ? "<small>" +
+            t(d.Ignored ? "Everywhere" : d.NoWeb ? "No web response" : "Only here") +
+            "</small>" +
+            btn("Restore", "restore")
+          : collectionActions(d)) +
+        "</div></div>",
+      ).join("");
+    if (!grouped) return rows;
+    return (
+      '<div class="projectBlock projectTint" style="--project-hue:' + projectHue(project) +
+      '"><div class="projectHeading"><strong>' +
+      esc(projectLabel(group[0])) +
+      '</strong><span class="projectCount">' + group.length + "</span></div>" +
+      rows + "</div>"
+    );
+  }
   modal(
     "Collection",
     '<div class="switcher">' +
@@ -1118,59 +1742,85 @@ function collection(filter = 0) {
         .map((x, i) => btn(x, i === filter ? "picked" : ""))
         .join("") +
       "</div>" +
+      (projectScope
+        ? '<button type="button" class="outline clearProject" title="' +
+          esc(t("Clear project filter")) + '" aria-label="' +
+          esc(t("Clear project filter") + " · " + projectLabel(projectScope)) + '">' +
+          esc(projectLabel(projectScope)) + " ×</button>"
+        : "") +
+      (entries.length
+        ? '<div class="fields collectionSearch">' +
+          input("Search services", "", "search") +
+          "</div>"
+        : "") +
       (!entries.length
         ? "<p>" +
           t(filter ? "No ignored services" : "No pending services") +
           "</p>"
         : "") +
-      entries
-        .map(
-          (d) =>
-            '<div class="entry"><button type="button" class="svc">' +
-            item(d) +
-            "</button>" +
-            (blocked(d)
-              ? "<small>" +
-                t(d.Ignored ? "Everywhere" : "Only here") +
-                "</small>" +
-                btn("Restore", "restore")
-              : view() && pending(d)
-                ? "<select>" +
-                  view()
-                    .Groups.map((g) => "<option>" + esc(g.Name) + "</option>")
-                    .join("") +
-                  "</select>" +
-                  btn("Add", "place")
-                : !d.URL
-                  ? "<small>" + t("Inventory only") + "</small>"
-                  : "") +
-            "</div>",
-        )
-        .join("") +
-      btn("Add service", "action create"),
+      groups.map(projectBlock).join("") +
+      '<div id="originTip" role="group" hidden></div>',
     null,
     true,
   );
+  dialog.classList.add("collectionDialog");
   document
     .querySelectorAll(".switcher button")
-    .forEach((b, j) => (b.onclick = () => collection(j)));
-  $(".create").onclick = () => service();
-  document.querySelectorAll(".entry").forEach((el, j) => {
+    .forEach((b, j) => (b.onclick = () => collection(j, "", 0, projectScope)));
+  const rows = form.querySelectorAll(".entry");
+  const hideInfo = collectionInfo(rows, entries);
+  const field = form.elements["Search services"];
+  if (projectScope)
+    $(".clearProject").onclick = () => collection(filter, field?.value || "");
+  if (field) {
+    const blocks = form.querySelectorAll(".projectBlock");
+    field.oninput = () => {
+      hideInfo();
+      const term = field.value.trim().toLowerCase();
+      rows.forEach((row, i) => {
+        const d = entries[i];
+        row.hidden = ![d.Name, d.Project, d.Host, d.HostIP, d.URL, d.ExtraURL, d.Description]
+          .join(" ")
+          .toLowerCase()
+          .includes(term);
+      });
+      blocks.forEach((block) => {
+        const count = block.querySelectorAll(".entry:not([hidden])").length;
+        block.hidden = !count;
+        block.querySelector(".projectCount").textContent = count;
+      });
+    };
+    field.value = query;
+    field.oninput();
+  }
+  dialog.scrollTop = scroll;
+  rows.forEach((el, j) => {
     const d = entries[j];
-    el.querySelector(".svc").onclick = () => service(d);
-    if (el.querySelector(".restore"))
-      el.querySelector(".restore").onclick = () => {
-        d.Ignored = false;
-        if (view()) view().Hidden = view().Hidden.filter((x) => x !== d.ID);
-        save();
+    const back = () => collection(filter, field.value, dialog.scrollTop, projectScope);
+    for (const [selector, global] of [[".ignoreHere", false], [".ignoreAll", true]]) {
+      const button = el.querySelector(selector);
+      if (button) button.onclick = async () => {
+        if (await ignore(d.ID, global, true) && dialog.open) back();
       };
-    if (el.querySelector(".place"))
-      el.querySelector(".place").onclick = () => {
-        view().Groups[el.querySelector("select").selectedIndex].Items.push(
-          d.ID,
-        );
-        save();
-      };
+    }
+    const restore = el.querySelector(".restore");
+    if (restore) restore.onclick = async () => {
+      d.Ignored = false;
+      if (d.NoWeb) {
+        d.KeepPending = true;
+        d.NoWeb = false;
+      }
+      if (view()) view().Hidden = view().Hidden.filter((x) => x !== d.ID);
+      await save(true);
+      if (dialog.open) back();
+    };
+    const add = el.querySelector(".addURL");
+    if (add) add.onclick = () => addURL(d, null, back);
+    const place = el.querySelector(".place");
+    if (place) place.onchange = () => {
+      const g = view().Groups[Number(place.value)];
+      move(g, g.Items.length, d.ID, back);
+    };
   });
 }
 function chooseSlot(g, k) {
@@ -1193,7 +1843,7 @@ function chooseSlot(g, k) {
   function draw() {
     const term = field.value.trim().toLowerCase();
     const matches = candidates.filter((d) =>
-      [d.Name, d.Host, viewURL(d)].join(" ").toLowerCase().includes(term),
+      [d.Name, d.Host, d.URL, d.ExtraURL].join(" ").toLowerCase().includes(term),
     );
     list.innerHTML =
       matches
@@ -1272,7 +1922,7 @@ function group(g) {
   }
   if ($(".delete"))
     $(".delete").onclick = async () => {
-      if (await message(t("Remove group?"), "Delete")) {
+      if (await message(t("Remove group?"), "Delete", g.Name + " · " + t("Services stay in the collection."))) {
         if (view().Links) for (const id of g.Items) delete view().Links[id];
         groups.splice(i, 1);
         save();
@@ -1281,6 +1931,9 @@ function group(g) {
 }
 function select(id) {
   selected = id;
+  const targets = $(".targets");
+  targets.hidden = !id || !pending(find(id));
+  targets.querySelectorAll(".over").forEach((el) => el.classList.remove("over"));
   root.classList.toggle("choosing", !!id);
   document
     .querySelectorAll("[data-id]")
@@ -1316,7 +1969,13 @@ function target(el, apply) {
     }
   };
 }
-function move(g, k, id = selected) {
+function move(g, k, id = selected, back) {
+  const d = find(id);
+  if (!d.URL) {
+    select("");
+    addURL(d, () => move(g, k, id), back);
+    return;
+  }
   if (g.Items[k] === id) {
     select("");
     return;
@@ -1411,9 +2070,35 @@ function dropdown(trigger, choices) {
   };
 }
 
+function pendingCard(d, grouped) {
+  const card = '<button class="svc" data-id="' + esc(d.ID) +
+    '"><span class="grip">⠿</span>' + item(d) + "</button>";
+  if (!grouped) return card;
+  const label = esc(projectLabel(d));
+  return '<div class="pendingProject">' + card +
+    '<button type="button" class="projectShortcut projectTint" style="--project-hue:' +
+    projectHue(d.Project) + '" aria-label="' + esc(t("Open Collection")) + ' · ' + label + '">' +
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>' +
+    '<span aria-hidden="true">' + label + "</span></button></div>";
+}
+function signIn() {
+  modal(
+    "Sign in",
+    input("Password", "", "password", true),
+    async (data) => {
+      try {
+        await request("login", data.Password);
+        dialog.close();
+        await load();
+      } catch {
+        message(t("Sign-in failed"));
+      }
+    },
+  );
+}
 function render() {
   select("");
-  const admin = s.Admin,
+  const editable = canEdit(),
     v = view();
   sessionStorage.view = index;
   localStorage.lastView = startupChoices()[index][0];
@@ -1422,13 +2107,14 @@ function render() {
   search.ariaLabel = search.placeholder;
   root.classList.toggle(
     "dark",
-    admin ? s.Dark : Boolean(+(localStorage.dark ?? s.Dark)),
+    s.Admin ? s.Dark : Boolean(+(localStorage.dark ?? s.Dark)),
   );
   root.classList.toggle(
     "compact",
-    admin ? s.Compact : Boolean(+(localStorage.compact ?? s.Compact)),
+    s.Admin ? s.Compact : Boolean(+(localStorage.compact ?? s.Compact)),
   );
-  const action = (key, label, path) =>
+  const unassigned = editable ? s.Services.filter(pending) : [];
+  const action = (key, label, path, count = 0) =>
     '<button class="tool ' +
     key +
     '" title="' +
@@ -1437,10 +2123,13 @@ function render() {
     esc(t(label)) +
     '"><svg viewBox="0 0 24 24" aria-hidden="true">' +
     path +
-    "</svg></button>";
+    "</svg>" +
+    (count ? '<span class="collectionCount" aria-hidden="true">' + count + '</span>' : "") +
+    "</button>";
   $("#actions").innerHTML =
-    (admin
-      ? action("add", "Add", '<path d="M5 12h14M12 5v14"/>') +
+    (editable
+      ? action("collection", "Collection", '<path d="M3 5h6l2 2h10v13H3zM7 12h10M7 16h6"/>', unassigned.length) +
+        action("add", "Add", '<path d="M5 12h14M12 5v14"/>') +
         action(
           "edit",
           edit ? "Done" : "Edit",
@@ -1456,22 +2145,12 @@ function render() {
     );
   $(".settings").ariaLabel = t("Settings");
   $(".settings").onclick = () => settings();
-  if (!admin)
-    $(".login").onclick = () =>
-      modal(
-        "Sign in",
-        input("Password", "", "password", true),
-        async (data) => {
-          try {
-            await request("login", data.Password);
-            dialog.close();
-            await load();
-          } catch {
-            message(t("Sign-in failed"));
-          }
-        },
-      );
+  if (!editable) $(".login").onclick = signIn;
   else {
+    const trigger = $(".collection");
+    trigger.onclick = () => collection(0);
+    if (unassigned.length)
+      trigger.title = trigger.ariaLabel = t("Collection") + " · " + t("Pending") + " (" + unassigned.length + ")";
     dropdown($(".add"), [
       ["Add new service", "newservice", "service", () => service()],
       ["Add new view", "newview", "view", () => editView(true)],
@@ -1490,14 +2169,12 @@ function render() {
       ]);
   }
   const tabs = s.Views.map((v) => v.Name);
-  if (admin) tabs.push(t("Auto · Hosts"));
+  if (editable) tabs.push(t("Auto · Hosts"));
   $("nav").innerHTML =
-    tabs.map((x, j) => btn(x, j === index ? "active" : "")).join("") +
-    (admin ? btn("Collection", "collection") : "");
+    tabs.map((x, j) => btn(x, j === index ? "active" : "")).join("");
   document.querySelectorAll("nav button").forEach(
     (b, j) =>
       (b.onclick = () => {
-        if (j === tabs.length) return collection(0);
         index = j;
         edit = false;
         search.value = "";
@@ -1505,56 +2182,83 @@ function render() {
       }),
   );
   const matches = (d) =>
-    [d.Name, viewURL(d), d.Host, d.Description]
+    [d.Name, d.Project, d.URL, d.ExtraURL, d.Host, d.HostIP, d.Description]
       .join(" ")
       .toLowerCase()
       .includes(search.value.trim().toLowerCase());
   const open =
-    admin && v ? s.Services.filter((d) => pending(d) && matches(d)) : [];
+    v ? unassigned.filter(matches) : [];
+
+  const shown = open.slice(0, pendingLimit);
+  const grouped = new Set(shown.length
+    ? projectGroups(s.Services.filter((d) => d.Project))
+        .filter((group) => group.length > 1).flat()
+    : []);
+  const extra = open.length - shown.length;
   const tray = $(".tray");
-  tray.hidden = !open.length;
+  tray.hidden = !shown.length;
   tray.innerHTML =
     '<div class="row"><strong>' +
     t("Pending") +
     " · " +
-    open.length +
-    "</strong><small>" +
-    t("Drag to a group or tap to select") +
-    '</small></div><div class="inbox">' +
-    open
-      .map(
-        (d) =>
-          '<button class="svc" data-id="' +
-          esc(d.ID) +
-          '"><span class="grip">⠿</span>' +
-          item(d) +
-          "</button>",
-      )
-      .join("") +
-    '</div><div class="targets">' +
-    t("Ignore") +
-    btn("Only here") +
-    btn("Everywhere") +
+    shown.length +
+    (extra ? " / " + open.length : "") +
+    "</strong>" +
+    (shown.length
+      ? "<small>" + t("Drag to a group or tap to select") + "</small>"
+      : "") +
+    (extra
+      ? btn(
+          "+" + extra + " " + t("More in Collection") + " →",
+          "outline morePending",
+        )
+      : "") +
+    '</div><div class="inbox">' +
+    shown.map((d) => pendingCard(d, grouped.has(d))).join("") +
     "</div>";
+  const targets = $(".targets");
+  targets.innerHTML = shown.length ? [cross, circled].map((shape, i) =>
+    '<button type="button"><svg viewBox="0 0 24 24" aria-hidden="true">' +
+    shape + "</svg>" + t(i ? "Ignore everywhere" : "Ignore here") + "</button>"
+  ).join("") : "";
+  targets.querySelectorAll("button").forEach((button, i) => target(button, () => {
+    const id = selected;
+    select("");
+    ignore(id, i === 1);
+  }));
+  const more = tray.querySelector(".morePending");
+  if (more) {
+    more.onclick = () => collection();
+    more.title = t("Open Collection");
+  }
+
   tray.querySelectorAll("[data-id]").forEach((b) => {
+    const d = find(b.dataset.id);
+    const shortcut = b.parentElement.matches(".pendingProject")
+      ? b.parentElement.querySelector(".projectShortcut")
+      : null;
+    if (shortcut) {
+      shortcut.onclick = () => {
+        select("");
+        collection(0, "", 0, d);
+      };
+    } else setProjectTitle(b, d);
+    enableQuickEdit(b, d);
     source(b);
     b.onclick = () => select(selected === b.dataset.id ? "" : b.dataset.id);
   });
-  tray
-    .querySelectorAll(".targets button")
-    .forEach((b, j) => target(b, () => ignore(selected, j === 1)));
   const groups = v
     ? v.Groups
     : [
         ...new Set(
-          s.Services.filter((d) => !d.Ignored && d.URL).map((d) => d.Host),
+          s.Services.filter((d) => !d.Ignored && !d.NoWeb && d.URL).map((d) => d.Host),
         ),
       ]
         .sort()
         .map((host) => ({
           Name: host || t("Unassigned"),
           Items: s.Services.filter(
-            (d) => d.Host === host && !d.Ignored && d.URL,
+            (d) => d.Host === host && !d.Ignored && !d.NoWeb && d.URL,
           )
             .sort((a, b) => a.Name.localeCompare(b.Name))
             .map((d) => d.ID),
@@ -1575,20 +2279,24 @@ function render() {
     items.forEach((id, k) => {
       const d = find(id);
       if ((d && !matches(d)) || (!id && search.value)) return;
-      const b = document.createElement(edit ? "button" : d ? "a" : "div");
+      const linked = !edit && Boolean(d?.ExtraURL);
+      const b = document.createElement(edit ? "button" : d && !linked ? "a" : "div");
       b.className = edit ? "svc cell" : "svc";
       b.dataset.pos = k;
       if (d) {
-        b.innerHTML = item(d);
-        b.title = d.Description || viewURL(d);
+        if (linked) b.classList.add("dualLink");
+        b.innerHTML = item(d, { linked, showHost: d.ShowHost });
+        b.title = d.Description || d.URL;
+        setProjectTitle(b, d);
+        if (editable) enableQuickEdit(b, d);
         if (edit) {
           b.dataset.id = id;
           if (v) source(b);
           b.onclick = () => {
             if (!selected) service(d);
           };
-        } else {
-          b.href = viewURL(d);
+        } else if (!linked) {
+          b.href = d.URL;
           b.target = "_blank";
           b.rel = "noopener noreferrer";
         }
@@ -1601,21 +2309,22 @@ function render() {
       }
       el.append(b);
     });
-    if (admin && v)
+    if (editable && v)
       target(el, (node) =>
         move(
           g,
           Number(node.closest("[data-pos]")?.dataset.pos ?? g.Items.length),
         ),
       );
-    if (!search.value || el.querySelector("a, .cell")) grid.append(el);
+    if (!search.value || shown.length || el.querySelector("a, .cell"))
+      grid.append(el);
   }
   if (edit && v) {
     grid.insertAdjacentHTML("beforeend", btn("New group", "outline newgroup"));
     $(".newgroup").onclick = () => group();
   }
   applyGrid();
-  if (!grid.children.length || (!admin && !s.Services.length))
+  if (!grid.children.length || (!editable && !s.Services.length))
     grid.innerHTML =
       '<div class="empty">' +
       t(search.value ? "No matches" : "No services yet") +
@@ -1628,3 +2337,107 @@ document.addEventListener("keydown", (e) => {
 load().catch(() => {
   $("main").textContent = t("Connection failed");
 });
+
+Object.assign(de, {
+  "Backup & restore": "Backup & Restore",
+  "Manual backups": "Manuelle Sicherungen",
+  "Download backup": "Backup herunterladen",
+  "Select backup": "Backup auswählen",
+  "Restore backup": "Backup wiederherstellen",
+  "Restore preview": "Vorschau",
+  "Services, views, settings and connections. No credentials or activity log.": "Dienste, Ansichten, Einstellungen und Verbindungen. Ohne Zugangsdaten und Aktivitätsprotokoll.",
+  "Select an Ember file to preview it before restoring.": "Wähle eine Ember-Datei aus, um sie vor der Wiederherstellung zu prüfen.",
+  "Keep this file private. It contains internal addresses.": "Die Datei enthält interne Adressen. Bewahre sie vertraulich auf.",
+  "The dashboard will be replaced. A safety copy of the current data will download automatically.": "Das Dashboard wird ersetzt. Eine Sicherheitskopie des bisherigen Stands wird automatisch heruntergeladen.",
+  "Local credentials, other connections and the activity log are kept.": "Lokale Zugangsdaten, weitere Verbindungen und das Protokoll bleiben erhalten.",
+  "Review before scanning": "Vor dem Scannen prüfen",
+  "Local connection kept": "Lokale Verbindung beibehalten",
+  "This backup allows editing without signing in.": "Dieses Backup erlaubt Bearbeitung ohne Anmeldung.",
+  "Backup restored": "Backup wiederhergestellt",
+  "Backup exported": "Backup exportiert",
+  "Invalid or unsupported backup.": "Ungültiges oder nicht unterstütztes Backup.",
+  "The current data changed. Select the file again.": "Die aktuellen Daten haben sich geändert. Bitte die Datei erneut auswählen.",
+  "Backup request failed.": "Backup-Anfrage fehlgeschlagen.",
+  "Services": "Dienste", "Views": "Ansichten", "Groups": "Gruppen",
+  "Connections": "Verbindungen", "Current": "Aktuell",
+});
+
+function backupPage() {
+  settingsPage("backup",
+    '<div class="backupBox"><p>' + t("Services, views, settings and connections. No credentials or activity log.") +
+    '</p>' + btn("Download backup", "action exportBackup") +
+    '<small>' + t("Keep this file private. It contains internal addresses.") + '</small></div>' +
+    '<h3>' + t("Restore backup") + '</h3><div class="backupBox"><p>' +
+    t("Select an Ember file to preview it before restoring.") + '</p>' +
+    '<input type="file" hidden accept=".ember,.satama" class="backupFile">' +
+    btn("Select backup", "outline chooseBackup") + '</div><small role="status" class="backupStatus"></small>');
+  const file = $(".backupFile"), note = $(".backupStatus");
+  $(".chooseBackup").onclick = () => file.click();
+  $(".exportBackup").onclick = () => transfer("");
+  file.onchange = () => {
+    const chosen = file.files[0];
+    file.value = "";
+    if (chosen) transfer("/preview", chosen);
+  };
+
+  async function transfer(path, body, token) {
+    const status = $(".backupStatus");
+    if (form.inert || !status) return;
+    form.inert = true;
+    status.textContent = "…";
+    try {
+      if (body && body.size > 8 * 1024 * 1024) throw Error("400");
+      const headers = { "X-Ember": "1", "Content-Type": "application/json" };
+      if (token) headers["X-Ember-Preview"] = token;
+      const response = await fetch("/api/backup" + path, { method: body ? "POST" : "GET", headers, body });
+      if (!response.ok) throw Error(String(response.status));
+      if (path === "/preview") {
+        const data = await response.json();
+        if (note.isConnected && dialog.open) preview(data, body);
+        return;
+      }
+      const link = document.createElement("a");
+      link.download = response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] || "ember.ember";
+      link.href = URL.createObjectURL(await response.blob());
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      status.textContent = t("Backup exported");
+      if (token) {
+        dialog.close();
+        search.value = "";
+        edit = false;
+        index = 0;
+        await load();
+        message(t("Backup restored"));
+      }
+    } catch (error) {
+      status.textContent = t({
+        400: "Invalid or unsupported backup.", 403: "Session expired. Sign in again.",
+        409: "The current data changed. Select the file again.",
+      }[error.message] || "Backup request failed.");
+    } finally {
+      form.inert = false;
+    }
+  }
+
+  function preview(data, selected) {
+    const counts = ["Services", "Views", "Groups", "Connections", "Sign-in to edit"];
+    const value = (info, key) => key === "Sign-in to edit" ? t(info.OpenEditing ? "Optional" : "Required") : info[key];
+    const warning = (label, names) => names?.length
+      ? '<p class="backupWarning">' + t(label) + " · " + esc(names.join(", ")) + "</p>" : "";
+    settingsPage("backup",
+      '<small>' + esc(new Date(data.Created).toLocaleString(lang)) + " · Ember " + esc(data.Version) + "</small>" +
+      '<table class="backupCounts"><thead><tr><th></th><th>' + t("Current") + '</th><th>Backup</th></tr></thead><tbody>' +
+      counts.map(key => "<tr><td>" + t(key) + "</td><td>" + value(data.Current, key) + "</td><td>" +
+        value(data.Backup, key) + "</td></tr>").join("") + "</tbody></table>" +
+      warning("Review before scanning", data.Pending) + warning("Local connection kept", data.Skipped) +
+      (data.Backup.OpenEditing ? '<p class="backupWarning">' + t("This backup allows editing without signing in.") + "</p>" : "") +
+      "<p>" + t("The dashboard will be replaced. A safety copy of the current data will download automatically.") +
+      "</p><small>" + t("Local credentials, other connections and the activity log are kept.") + "</small>" +
+      '<small class="backupStatus" role="status"></small><div class="row">' + btn("Cancel", "outline cancelRestore") +
+      btn("Restore backup", "action applyBackup") + "</div>",
+      { title: "Restore preview", parent: "Backup & restore", back: backupPage });
+    $(".cancelRestore").onclick = backupPage;
+    $(".applyBackup").onclick = () => transfer("/restore", selected, data.Token);
+  }
+}

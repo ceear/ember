@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestStateRules(t *testing.T) {
@@ -22,8 +25,10 @@ func TestStateRules(t *testing.T) {
 	}
 	s.Views[0].Groups[1].Items = []string{}
 	s.Views[0].Hidden = []string{"b"}
+	s.Services[0].Project = "private-stack"
+	s.Services[0].Hostname, s.Services[0].DockerHostIP = "nas.local", "10.1.1.2"
 	s.public()
-	if len(s.Services) != 1 || len(s.Views[0].Hidden) > 0 {
+	if len(s.Services) != 1 || len(s.Views[0].Hidden) > 0 || s.Services[0].Project != "" || s.Services[0].Hostname != "" || s.Services[0].DockerHostIP != "" {
 		t.Fatal("leaked inventory")
 	}
 	s.Services[0].URL = "javascript:alert(1)"
@@ -59,6 +64,35 @@ func TestPersistence(t *testing.T) {
 		}
 	}
 }
+func TestComposeProject(t *testing.T) {
+	h := Host{Name: "lab"}
+	c := Container{Names: []string{"/forgejo-db"}, Labels: map[string]string{
+		"com.docker.compose.project": "forgejo",
+		"com.docker.compose.service": "db",
+	}}
+	s := initial()
+	d := candidate(h, c)
+	if d.Project != "forgejo" || d.Name != "db" {
+		t.Fatal("missing Compose metadata")
+	}
+	d.Project, d.Manual, d.Name = "", true, "Custom"
+	s.Services = append(s.Services, d)
+	merge(&s, h, []Service{candidate(h, c)})
+	if s.Services[0].Project != "forgejo" || s.Services[0].Name != "Custom" {
+		t.Fatal("rescan must refresh project without replacing manual edits")
+	}
+}
+
+func TestSharedAgentTitle(t *testing.T) {
+	h := Host{Name: "lab", Address: "192.168.1.10"}
+	labels := map[string]string{"org.opencontainers.image.title": "beszel"}
+	hub := candidate(h, Container{Names: []string{"/beszel"}, Image: "example/beszel:latest", Labels: labels})
+	agent := candidate(h, Container{Names: []string{"/beszel-agent"}, Image: "example/beszel-agent:latest", Labels: labels})
+	if hub.Name != "beszel" || agent.Name != "beszel Agent" || hub.Source == agent.Source {
+		t.Fatal("shared image title obscured the agent")
+	}
+}
+
 func TestDiscovery(t *testing.T) {
 	h := Host{Name: "demo", Address: "example.org"}
 	c := Container{Names: []string{"/test"}, Labels: map[string]string{"traefik.http.routers.app.rule": "Host(`app.example.org`)", "traefik.http.routers.app.tls": "true"}}
@@ -68,6 +102,9 @@ func TestDiscovery(t *testing.T) {
 		t.Fatal(s.Services)
 	}
 	s.Services[0].Ignored = true
+	s.Services[0].ExtraURL = "https://git.example.org"
+	s.Services[0].ShowHost = true
+	s.Services[0].Icon = "simple/forgejo"
 	merge(&s, h, nil)
 	if !s.Services[0].Missing {
 		t.Fatal("missing status")
@@ -75,6 +112,20 @@ func TestDiscovery(t *testing.T) {
 	merge(&s, h, []Service{candidate(h, c)})
 	if len(s.Services) != 1 || !s.Services[0].Ignored || s.Services[0].Missing {
 		t.Fatal("lost ignore status")
+	}
+	if s.Services[0].ExtraURL != "https://git.example.org" {
+		t.Fatal("lost secondary URL")
+	}
+	if !s.Services[0].ShowHost {
+		t.Fatal("lost host display preference")
+	}
+	if s.Services[0].Icon != "simple/forgejo" || s.Services[0].Manual {
+		t.Fatal("icon override should survive discovery without freezing the service")
+	}
+	s.Services[0].Icon, s.Services[0].NoIcon = "", true
+	merge(&s, h, []Service{candidate(h, c)})
+	if !s.Services[0].NoIcon {
+		t.Fatal("lost explicit no-icon choice")
 	}
 }
 
@@ -103,7 +154,7 @@ func TestLayoutPersistence(t *testing.T) {
 	}
 }
 
-func TestViewLinks(t *testing.T) {
+func TestLegacyViewLinks(t *testing.T) {
 	a := Server{db: openDB(":memory:")}
 	defer a.db.Close()
 	s := initial()
@@ -120,8 +171,14 @@ func TestViewLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved.public()
-	if saved.Views[0].Links["a"] != "http://192.0.2.10:8080" || saved.Views[1].Links["a"] != "" || saved.Services[0].URL != "https://app.example.org" || saved.Views[0].Groups[0].Items[2] != "a" {
+	if len(saved.Views[0].Links) != 0 || saved.Services[0].ExtraURL != "http://192.0.2.10:8080" || saved.Views[1].Links["a"] != "" || saved.Services[0].URL != "https://app.example.org" || saved.Views[0].Groups[0].Items[2] != "a" {
 		t.Fatal("lost placement or default URL")
+	}
+	for _, bad := range []string{"javascript:alert(1)", "https://admin:secret@example.org"} {
+		saved.Services[0].ExtraURL = bad
+		if saved.valid() {
+			t.Fatal("invalid secondary URL accepted")
+		}
 	}
 	s.Views[0].Hidden = []string{"b"}
 	for _, links := range []map[string]string{{"missing": "https://example.org"}, {"b": "https://example.org"}, {"a": "javascript:alert(1)"}, {"a": "https://admin:secret@example.org"}} {
@@ -129,5 +186,50 @@ func TestViewLinks(t *testing.T) {
 		if s.valid() {
 			t.Fatal("invalid override accepted")
 		}
+	}
+}
+
+func TestOpenEditing(t *testing.T) {
+	a := Server{db: openDB(":memory:"), sessions: map[string]time.Time{"test": time.Now().Add(time.Hour)}}
+	defer a.db.Close()
+	call := func(method, path string, admin bool, body State, code int) []byte {
+		t.Helper()
+		raw, _ := json.Marshal(body)
+		r := httptest.NewRequest(method, "/api/"+path, bytes.NewReader(raw))
+		r.Header.Set("X-Ember", "1")
+		if admin {
+			r.AddCookie(&http.Cookie{Name: "ember", Value: "test"})
+		}
+		w := httptest.NewRecorder()
+		a.api(w, r)
+		if w.Code != code {
+			t.Fatalf("%s %s got %d want %d", method, path, w.Code, code)
+		}
+		return w.Body.Bytes()
+	}
+	state, _ := a.load()
+	state.Services = []Service{{ID: "pending", Source: "lab/app", Name: "App"}}
+	state.OpenEditing = true
+	call("PUT", "state", false, state, 403)
+	call("PUT", "state", true, state, 200)
+	var guest struct {
+		State
+		Admin bool
+	}
+	if json.Unmarshal(call("GET", "state", false, State{}, 200), &guest) != nil || guest.Admin || !guest.OpenEditing || len(guest.Services) != 1 {
+		t.Fatal("expected inventory with editing rights only")
+	}
+	call("GET", "hosts", false, State{}, 403)
+	call("POST", "scan", false, State{}, 403)
+	guest.Views[0].Name = "Updated"
+	call("PUT", "state", false, guest.State, 200)
+	call("PUT", "state", false, guest.State, 409)
+	state, _ = a.load()
+	state.OpenEditing = false
+	call("PUT", "state", false, state, 403)
+	call("PUT", "state", true, state, 200)
+	call("PUT", "state", false, guest.State, 403)
+	if json.Unmarshal(call("GET", "state", false, State{}, 200), &guest) != nil || guest.OpenEditing || len(guest.Services) != 0 {
+		t.Fatal("expected public dashboard after closing editing")
 	}
 }

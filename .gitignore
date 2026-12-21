@@ -10,3 +10,8 @@ hosts.json
 
 **/bundles/
 /dist/
+
+*.ember
+*.satama
+/satama
+/*-HANDOFF.md

@@ -36,6 +36,17 @@ const services = examples.map((Name, i) => {
     Ignored: false,
   };
 });
+services.push({
+  ID: "lab",
+  Name: "Home Assistant Lab",
+  Host: "Lab",
+  HostIP: "192.0.2.44",
+  SuggestedURL: "http://192.0.2.44:8123",
+  URL: "",
+  Icon: "",
+  Description: "",
+  Source: "Lab/home-assistant",
+});
 function layout(Name, labels, groups) {
   return {
     Name,
@@ -81,8 +92,9 @@ const sample = {
     ]),
   ],
 };
-// Show one service with a LAN link in Hosts and a domain in Applications.
-sample.Views[1].Links = { 0: "https://192.0.2.11:8006" };
+// Both addresses are shared across views.
+services[0].ExtraURL = services[0].URL;
+services[0].URL = "https://192.0.2.11:8006";
 window.demo = {
   request(path, body) {
     if (path.startsWith("hosts")) return simulateHosts(path, body);
@@ -169,7 +181,7 @@ function simulateHosts(path, body) {
       ? ["Atlas", "Cedar"].map((Name, i) => ({
           Name,
           ID: String(i),
-          Address: source.Overrides?.[i] || "node-" + (i + 1) + ".example.org",
+          Address: source.Overrides?.[i] || "192.0.2." + (i + 11),
           Count: 3 + i,
         }))
       : undefined;

@@ -4,6 +4,25 @@ A small, self-hosted dashboard built with Go, SQLite and vanilla JavaScript.
 English is the default. Choose German in Settings. Light and dark themes
 and compact and regular layouts are available.
 
+## Local development
+
+Run `./scripts/dev.sh` and open http://127.0.0.1:8099. Use
+`./scripts/dev.sh password` to display the local password and
+`./scripts/dev.sh stop` to stop the stack without deleting data.
+
+Use the local build to test changes that have not yet been released.
+
+### Migrating from Satama
+
+Stop the old stack before copying its entire data directory to a new,
+empty location. In the copy, rename `satama.db` to `ember.db` and
+rename any matching SQLite sidecars with the same suffixes. Keep the
+original data until you have verified the new installation. Use the new
+Compose file, change the environment prefix from `SATAMA_` to `EMBER_`,
+and point `EMBER_DATA` at the copy. Sign in again after switching.
+Existing `.satama` backups and `satama.url` labels remain readable.
+New exports use `.ember` and `ember.url` takes precedence.
+
 ## Run
 
 Use the prebuilt Linux image for AMD64 or ARM64 with Docker Compose v2.
@@ -43,9 +62,16 @@ trusted network. Public viewers can see placed services and their links.
 Use HTTPS for login where available. To discover services via Arcane,
 follow [Docker discovery](#docker-discovery). No socket mount is required.
 
+By default, editing requires sign-in. An administrator can set **Settings
+→ General → Sign-in to edit** to **Optional** on a trusted network.
+Anyone with access can then see the full service inventory and change the
+dashboard. To restore **Required**, sign in from Settings. Managing
+connections, triggering scans and changing editing access still require
+an administrator session.
+
 ## Store data on the Docker host
 
-Ember v0.1.0 already supports a bind mount. The [current Compose file](compose.yaml)
+The [current Compose file](compose.yaml)
 uses the named volume `ember-data` by default. To use a host directory, set
 `EMBER_DATA=/opt/ember/data` in Arcane's stack environment or your local
 `.env`. Use an absolute path on the Docker host that runs Ember. This can be
@@ -63,7 +89,7 @@ With rootless Docker or user namespace remapping, use the host IDs
 mapped to container UID/GID 65532 instead. The directory must be writable
 by the container user. Keep it private.
 
-If you use the original v0.1.0 Compose file or an existing Arcane stack,
+If you use an existing Ember stack with a fixed volume,
 replace the old `ember-data:/data` line with
 `${EMBER_DATA:-ember-data}:/data` first. You can also use a fixed path
 directly in the service:
@@ -162,6 +188,26 @@ Set `EMBER_IMAGE=ember` and `EMBER_VERSION=v0.1.0` in `.env`, then run
 `docker compose up -d --pull never ember`. For offline updates, load the
 new archive, change the version and run the same command again.
 
+### Local development on macOS
+
+Start Docker Desktop or another Compose-compatible Docker runtime.
+In your Git checkout, run:
+
+```sh
+./scripts/dev.sh
+./scripts/dev.sh password
+```
+
+Open http://127.0.0.1:8099 and sign in with the generated local password.
+The development stack uses an independent SQLite volume. The password
+stays under the Git metadata directory, outside the build context.
+
+Reload the browser after editing files under `web/`. For Go changes,
+repeat `./scripts/dev.sh`. Use `./scripts/dev.sh logs` for logs and
+`./scripts/dev.sh stop` to stop without deleting data. Do not mount
+production data. Configure Arcane with a separate read-only key in
+Settings if the manager is reachable from the Mac's Docker network.
+
 ### Build from source
 
 Clone this repository and run `docker build -t ember:dev .` followed by
@@ -172,12 +218,22 @@ EMBER_ADDR defaults to :8080.
 
 ## Use
 
+- Right-click a service card or a pending item as an admin to edit it
+  directly. Shift-right-click keeps the browser menu available.
+  The search box and action buttons stay visible while scrolling.
+- **Remove from view** removes just the current placement. Use **Ignore
+  everywhere** in the collection to hide discovered services. **Delete
+  from Ember** is available only for manually created services and removes
+  their entries and links from all views.
 - Use **+ → Add new service** or **+ → Add new view**. Drag pending items into a group or tap an item
   and then its destination. Drop onto **Only here** or **Everywhere**
   to ignore. Restore items from **Collection → Ignored**.
 - Each manual view has independent groups, slots and exclusions. Edit mode
   supports moving services, leaving empty slots and reordering groups.
   Auto · Hosts is a computed admin view.
+- Ember suggests an icon from the service name, preferring Simple Icons
+  and then selfh.st. A manual choice, including **No icon**, survives
+  rescans. Choose **Automatic** to follow the service name again.
 - Search filters the current view. An icon search checks the bundled
   catalog. The server downloads icons on demand from jsDelivr and caches them.
   Catalog sources are Simple Icons 16.0.0, selfh.st/icons and
@@ -185,8 +241,14 @@ EMBER_ADDR defaults to :8080.
   Paste a Home Assistant name such as `mdi:home-assistant` into icon search,
   then select a result or press Enter. Custom icon URLs are loaded directly
   by each viewer's browser. Use trusted HTTPS images without private tokens.
-- Collection lists pending and ignored services. Containers without a URL
-  are labeled inventory only. To change placed services, choose **Edit → Edit services** and
+- **Collection** groups two or more containers from the same Compose project
+  and Docker host. Standalone entries show the host beside the service name.
+  Search by project name to see related services. Pending cards for
+  multi-container projects show a stack icon in the project's color.
+  Hover or focus to see the project and host. Select the icon to open
+  the collection filtered to that project on that host.
+  In **Collection**, choose **Ignore here**, **Ignore everywhere**, or
+  **Add** and a destination group. Ember asks for a link only when missing. To change placed services, choose **Edit → Edit services** and
   select the service in its view. Appearance, density and language take
   effect immediately.
   Logos belong to their respective owners. Check each mark's license before use.
@@ -202,6 +264,42 @@ a category and use **Back** to return one level.
 - **Docker connections** is available to administrators. Select **Add connection**
   to choose **Arcane Manager**, **Docker API** or **Docker socket (local)**.
   Existing connections keep their names and settings.
+
+### Backup & restore
+
+Sign in as an administrator and choose **Settings → Backup & restore**.
+**Download backup** creates one versioned `.ember` file. No schedule,
+server-side archive or additional volume is required.
+
+The file contains dashboard services, links, icon choices, manual field
+overrides, views, placements, layouts, shared settings and UI-managed
+connection profiles. It excludes the activity log, API keys, certificates,
+private keys, sessions, cache, browser preferences and external files
+such as `hosts.json`. The admin password stays in the stack environment.
+The file is unencrypted. Keep it private. Avoid secrets in free text or
+links. Ember removes common authentication query parameters, but cannot
+identify arbitrary secrets embedded in user content.
+
+Choose **Select backup** to review a file. Confirming replaces the
+dashboard and downloads a safety copy of the previous dashboard. Matching
+connections keep their local credentials. Other local connections and the
+activity log remain in place. Imported connections stay paused until you
+review and save them in **Docker connections**. Re-enter any required
+API key or client certificates there. Restore only trusted files.
+If the dashboard changes after preview, select the file again.
+
+### Activity log
+
+Sign in and open **Settings → Activity log**. Filter by severity or source,
+or search by service, host or event. Each scan occupies one row. Expand it
+to inspect the full run without leaving the filtered list. The latest 5,000 events are kept in the local database. Access requires
+an administrator session even when dashboard editing is open.
+
+The log records Ember startup and graceful shutdown, connection changes,
+manual and scheduled scans, unavailable agents and dashboard changes.
+Container transitions are observed at scan time. Restarts between scans
+may go unnoticed. Links are logged without paths or queries. Descriptions
+and connection credentials are excluded.
 
 ## Per-view layout
 
@@ -231,18 +329,12 @@ slots first.
 - Choose **Remove empty slot** to close a gap. Later slots move up.
   Changes affect only this view.
 
-### Use a different link in each view
+### Add a second address
 
-Choose **Edit → Edit services**, then select a placed service. **URL**
-is the shared default. **View URL** overrides it only in the named view.
-Leave it empty to use the default again. Both fields accept HTTP or HTTPS
-links without credentials. Links in manual views are visible to LAN readers.
-
-For example, set the default to `https://proxmox.example.org` and the
-Hosts view override to `https://192.0.2.11:8006`. The service stays a
-single inventory record. Moving it within Hosts preserves the override.
-Removing it from Hosts clears that override. **Auto · Hosts** always
-uses the shared default.
+Under **Edit → Edit services**, use **URL / IP** and **Port** for the
+primary address. The optional **URL** field adds a second clickable link
+below it. Both addresses apply to every view and are visible to LAN readers
+when the service is placed. Use HTTP or HTTPS links without credentials.
 
 ## Docker discovery
 
@@ -260,8 +352,11 @@ additional proxy, Docker socket mount or agent setup is needed.
    and paste the key. Use HTTPS for both apps when possible. HTTP transmits
    the key in clear text. Ember stores it in SQLite, so protect backups.
 3. Select **Test connection**. Check the detected hosts and container counts.
-   If a hostname is unreachable from your browser, enter the LAN IP or DNS
-   name for that host. This only changes generated service links.
+   Ember can use an agent's private tunnel address (`agentHost.publicIp`)
+   when no other host IP is available and no other agent shares that address.
+   Check these addresses if you use a proxy or NAT. A manual LAN IP takes priority.
+   Ember does not use manager or agent hostnames as generated port links.
+   After editing host IPs, save and scan again.
 4. Choose **Save → Scan now**. Review new services in the dashboard.
    Subsequent scans run every five minutes by default. Offline agents keep
    their existing inventory while other agents update.
@@ -290,8 +385,8 @@ Use Docker Engine with API 1.47 support (27.2 or newer) and Compose v2.
    ```
 
 2. Sign in and open **Settings → Docker connections → Add connection → Docker API**.
-   Keep the default **Endpoint URL** `http://socket-proxy:2375`. Check **Service address**. It should be the
-   LAN IP or name browsers use to reach the Docker machine, without a port.
+   Keep the default **Endpoint URL** `http://socket-proxy:2375`. Check **Docker host IP**. It should be the
+   LAN IP browsers use to reach the Docker machine, without a port.
    Change it if you opened Ember via localhost or a separate reverse proxy.
 3. Choose **Test connection**, **Save**, then **Scan now**. Open
    **Auto · Hosts** or drag the new services from **Pending** into a group.
@@ -314,7 +409,7 @@ services:
     restart: unless-stopped
 ```
 
-**How access works.** The Ember password protects dashboard editing.
+**How access works.** By default the Ember password protects dashboard editing.
 Tecnativa has no login or TLS. Ember reaches `http://socket-proxy:2375`
 on the Compose network. Only attach trusted containers to that network.
 Ember requests `GET /v1.47/containers/json?all=1`. Tecnativa blocks writes
@@ -355,8 +450,8 @@ docker compose up -d
 
 In **Docker connections**, choose **Add connection → Docker API**.
 Enter a unique name such as `NAS` and set **Endpoint URL** to
-`http://192.0.2.12:2375`. The **Service address** is filled from the URL.
-Change it if your browser reaches services at a different IP or hostname.
+`http://192.0.2.12:2375`. The **Docker host IP** is filled from the URL.
+Change it if your browser reaches services at a different IP.
 Test, save and scan. No Docker daemon TCP listener is required.
 
 ### Prefer no proxy?
@@ -399,8 +494,54 @@ Test, save and scan. No Docker daemon TCP listener is required.
     ember.url: "https://photos.example.org"
   ```
 
-- Containers without a known URL stay in **Collection → Pending** as
-  inventory-only entries. You can give them a link manually.
+- During scans, Ember sends HTTP HEAD requests to published TCP ports
+  on private Docker host IPs, trying HTTPS if needed. Redirects and login
+  challenges count as responses. Ember does not follow redirects or send
+  credentials. HTTPS uses the server's trusted certificates. Explicit
+  links, Traefik routes and manual links are not probed as URLs.
+  Services with no web response appear under **Ignored** and are checked
+  again on later scans. **Restore** overrides this filter. Existing
+  placements stay intact. Services without an IP or published TCP port
+  remain available for manual linking.
+- The editor and Collection info pop-up show the image reference,
+  version and unique links to the website, documentation and source
+  when available. Ember reads OCI labels first, then legacy Label Schema
+  fields. Versions come from the image publisher. No registry login or
+  image download is needed.
+- Names, descriptions, addresses and ports are protected independently
+  after editing. A port entered against the detected IP follows changes
+  to that IP. Unchanged fields continue to refresh. Older whole-service
+  overrides are migrated on the next successful scan using recognized
+  defaults. Ambiguous changes are preserved.
+- For eligible Arcane services without a port, Ember first checks TCP
+  ports declared by the installed image on the host or direct container
+  address. A single responding web endpoint becomes an editable suggestion.
+  Missing image permissions or no usable result allow the catalog fallback.
+- Running containers using host networking without published ports or
+  explicit routes can get a suggested web port. Ember downloads the
+  [LinuxServer image catalog](https://api.linuxserver.io/api/v1/images?include_config=true)
+  and [Runtipi app store](https://github.com/runtipi/runtipi-appstore)
+  in bulk and caches the parsed indexes in memory for 24 hours. Matching
+  uses the image repository locally. No container names or addresses are
+  sent to the catalogs. Ember checks the internal web port on the private
+  Docker host IP. A response pre-fills **Add link** without saving the URL.
+  Verify the destination before saving, as another app can answer on the
+  same port. If no match responds, the port remains editable and empty.
+- When Docker or Arcane confirms a macvlan or ipvlan network, Ember
+  checks internal TCP ports on the container’s private address. If no
+  ports are listed, it tries image and catalog suggestions. For Zoraxy it checks
+  the management port 8000, skipping the proxy listeners. Multiple
+  possible addresses or responding ports leave the choice to you.
+- Pending includes all eligible unassigned services in a manual view.
+  The dashboard displays up to 20 matching cards. Open **Collection** to
+  search the full list. The toolbar badge counts all pending services
+  in this view. Drag or select a pending card to show the floating
+  ignore targets. Drag a card into a group or select **Add** in
+  Collection. If a link is missing, confirm the Docker host IP and enter
+  the port, or supply a full URL. Home Assistant often uses HTTP port
+  8123 with host networking, where Docker may report no published ports.
+  Explicit links and Traefik routes can use domains. Manually entered
+  URLs survive rescans.
 - If a test fails, check `docker compose --profile discovery logs socket-proxy`,
   the selected mode and network access. The [Docker API matrix](https://docs.docker.com/reference/api/engine/)
   lists compatible engine versions.
@@ -420,5 +561,4 @@ to start over. Do not enter private data.
 ## Early development
 
 SQLite stores a revision-checked dashboard document. Stale edits are rejected.
-Freeform tile resizing, Zoraxy integration, registry metadata and backup
-management are pending.
+Freeform tile resizing and registry metadata remain future work.
