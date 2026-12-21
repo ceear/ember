@@ -552,8 +552,16 @@ Test, save and scan. No Docker daemon TCP listener is required.
 
 ## GitHub Pages
 
-Run `python3 demo/build.py /tmp/ember-pages` and publish that directory
-as the root of the gh-pages branch. This static UI demo uses fictional
+Every push to `main` builds and deploys the [Ember demo](https://ceear.github.io/ember/)
+through the [Publish Ember demo workflow](.github/workflows/pages.yml).
+You can also run the workflow manually on `main`. GitHub Pages uses GitHub
+Actions as its publishing source. The two standalone settings previews
+are preserved from a fixed revision of the old `gh-pages` branch.
+
+To preview the dashboard locally, run `python3 demo/build.py /tmp/ember-pages`
+and `python3 -m http.server 8098 --bind 127.0.0.1 --directory /tmp/ember-pages`.
+
+This static UI demo uses fictional
 services, local browser storage and CDN icons. It has no server, passwords,
 Docker access or synchronization with a real installation. Use **Reset demo**
 to start over. Do not enter private data.

@@ -1,0 +1,52 @@
+name: Publish Ember demo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build static demo
+        run: python3 demo/build.py _site
+      # Keep the two existing standalone previews at their original URLs.
+      - uses: actions/checkout@v6
+        with:
+          ref: 22d2d796ba856ac53601c0217d6a328b309bf11e
+          sparse-checkout: settings-preview
+          path: legacy
+          persist-credentials: false
+      - name: Include settings previews
+        run: |
+          mkdir _site/settings-preview
+          cp legacy/settings-preview/{A,B}.html _site/settings-preview/
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy demo
+        id: deployment
+        uses: actions/deploy-pages@v4
