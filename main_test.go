@@ -160,7 +160,7 @@ func TestLegacyViewLinks(t *testing.T) {
 	s := initial()
 	s.Services = []Service{{ID: "a", Name: "App", URL: "https://app.example.org"}, {ID: "b", Name: "Other", URL: "https://other.example.org"}}
 	for _, v := range s.Views {
-		v.Groups[0].Items = []string{"", "", "a"}
+		v.Groups[0].Items = []string{"", "a", "", "b", ""}
 	}
 	s.Views[0].Links = map[string]string{"a": "http://192.0.2.10:8080"}
 	if !s.valid() || !a.store(s) {
@@ -170,8 +170,14 @@ func TestLegacyViewLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, v := range saved.Views {
+		items := v.Groups[0].Items
+		if len(items) != 2 || items[0] != "a" || items[1] != "b" {
+			t.Fatalf("unexpected service order: %v", items)
+		}
+	}
 	saved.public()
-	if len(saved.Views[0].Links) != 0 || saved.Services[0].ExtraURL != "http://192.0.2.10:8080" || saved.Views[1].Links["a"] != "" || saved.Services[0].URL != "https://app.example.org" || saved.Views[0].Groups[0].Items[2] != "a" {
+	if len(saved.Views[0].Links) != 0 || saved.Services[0].ExtraURL != "http://192.0.2.10:8080" || saved.Views[1].Links["a"] != "" || saved.Services[0].URL != "https://app.example.org" {
 		t.Fatal("lost placement or default URL")
 	}
 	for _, bad := range []string{"javascript:alert(1)", "https://admin:secret@example.org"} {

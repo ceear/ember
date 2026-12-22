@@ -26,7 +26,7 @@ const de = {
   "Invalid dashboard data. Changes were not saved.": "Ungültige Dashboard-Daten. Änderungen wurden nicht gespeichert.",
   "Add new service": "Neuen Dienst anlegen",
   "Add new view": "Neue Ansicht anlegen",
-  "Edit services": "Dienste bearbeiten",
+  "Edit groups": "Gruppen bearbeiten",
   Layout: "Raster",
   Columns: "Spalten",
   Column: "Spalte",
@@ -116,17 +116,7 @@ const de = {
     "Speichern fehlgeschlagen. Daten werden neu geladen.",
   Add: "Hinzufügen",
   Close: "Schließen",
-  "Grid slots": "Rasterplätze",
-  "Only empty slots at the end can be removed.":
-    "Nur leere Plätze am Ende lassen sich entfernen.",
-  "Add blank slots or reduce the number to remove trailing gaps.":
-    "Leere Plätze hinzufügen oder die Anzahl reduzieren, um Lücken am Ende zu entfernen.",
-  "Choose a service": "Dienst auswählen",
   "Search services": "Dienste suchen",
-  "Move here": "Hierher verschieben",
-  "Reserve this slot": "Platz freihalten",
-  "Remove empty slot": "Leeren Platz entfernen",
-  "Free slot": "Freier Platz",
   "Auto · Hosts": "Auto · Hosts",
   Density: "Dichte",
   "Settings saved": "Einstellungen gespeichert",
@@ -953,7 +943,7 @@ function settings(page = "home") {
       }),
   );
 }
-// Layout changes affect presentation only. The stored slot order never depends on screen size.
+// Layout changes affect presentation only. The stored service order never depends on screen size.
 function layout() {
   return view() ? (view().Layout ??= {}) : (s.AutoLayout ??= {});
 }
@@ -1180,7 +1170,7 @@ function editView(create) {
 }
 function remove(v, id) {
   if (v.Links) delete v.Links[id];
-  for (const g of v.Groups) g.Items = g.Items.map((x) => (x === id ? "" : x));
+  for (const g of v.Groups) g.Items = g.Items.filter((x) => x !== id);
   v.Hidden = v.Hidden.filter((x) => x !== id);
 }
 async function ignore(id, global, keepOpen = false) {
@@ -1533,7 +1523,6 @@ function addURL(d, place, back) {
       }
       d.URL = link;
       delete d.SuggestedURL;
-      search.value = "";
       if (place) place();
       else save();
     },
@@ -1823,52 +1812,6 @@ function collection(filter = 0, query = "", scroll = 0, projectScope = null) {
     };
   });
 }
-function chooseSlot(g, k) {
-  const candidates = s.Services.filter(
-    (d) => pending(d) || includes(view(), d.ID),
-  );
-  const reserved = k < g.Items.length;
-  modal(
-    "Choose a service",
-    '<div class="fields">' +
-      input("Search services", "", "search") +
-      '</div><div class="slotChoices"></div>' +
-      btn(
-        reserved ? "Remove empty slot" : "Reserve this slot",
-        "outline resizeSlot",
-      ),
-  );
-  const field = form.elements["Search services"],
-    list = $(".slotChoices");
-  function draw() {
-    const term = field.value.trim().toLowerCase();
-    const matches = candidates.filter((d) =>
-      [d.Name, d.Host, d.URL, d.ExtraURL].join(" ").toLowerCase().includes(term),
-    );
-    list.innerHTML =
-      matches
-        .map(
-          (d) =>
-            '<button type="button" class="svc">' +
-            item(d) +
-            "<small>" +
-            t(pending(d) ? "Add" : "Move here") +
-            "</small></button>",
-        )
-        .join("") || "<p>" + t("No results") + "</p>";
-    list
-      .querySelectorAll("button")
-      .forEach((el, i) => (el.onclick = () => move(g, k, matches[i].ID)));
-  }
-  field.oninput = draw;
-  draw();
-  field.focus();
-  $(".resizeSlot").onclick = () => {
-    if (reserved) g.Items.splice(k, 1);
-    else g.Items.push("");
-    save();
-  };
-}
 function group(g) {
   modal(
     g ? "Group" : "New group",
@@ -1880,32 +1823,19 @@ function group(g) {
         [1, 2, 3, 4, 5, 6, 7, 8],
         (g?.Span || 1) - 1,
       ) +
-      input("Grid slots", g?.Items.length || 0, "number", true) +
-      "<small>" +
-      t("Add blank slots or reduce the number to remove trailing gaps.") +
-      "</small></div>" +
+      "</div>" +
       (g
         ? btn("←", "left") +
           btn("→", "right") +
           (view().Groups.length > 1 ? btn("Delete", "delete") : "")
         : ""),
     (data) => {
-      const count = Number(data["Grid slots"]);
-      const Items = g?.Items.slice(0, count) || [];
-      if (g?.Items.slice(count).some(Boolean)) {
-        message(t("Only empty slots at the end can be removed."));
-        return;
-      }
-      while (Items.length < count) Items.push("");
-      const values = { Name: data.Name, Span: Number(data.Span) + 1, Items };
+      const values = { Name: data.Name, Span: Number(data.Span) + 1 };
       if (g) Object.assign(g, values);
-      else view().Groups.push(values);
+      else view().Groups.push({ ...values, Items: [] });
       save();
     },
   );
-  const slots = form.elements["Grid slots"];
-  slots.min = 0;
-  slots.max = Math.max(500, g?.Items.length || 0);
   if (!g) return;
   const groups = view().Groups,
     i = groups.indexOf(g);
@@ -1929,7 +1859,36 @@ function group(g) {
       }
     };
 }
+const dropGap = document.createElement("div");
+dropGap.className = "dropGap";
+dropGap.setAttribute("aria-hidden", "true");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+// Let the grid place the cards, then animate from their previous screen positions.
+function animatePlacement(section, change) {
+  if (reducedMotion.matches) return change();
+  const cards = [...section.querySelectorAll("[data-pos]:not(.selected)")];
+  const before = cards.map((card) => card.getBoundingClientRect());
+  for (const card of cards) card.getAnimations().forEach((a) => a.cancel());
+  change();
+  const after = cards.map((card) => card.getBoundingClientRect());
+  cards.forEach((card, i) => {
+    const x = before[i].left - after[i].left;
+    const y = before[i].top - after[i].top;
+    if (x || y) card.animate(
+      [{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }],
+      { duration: 165, easing: "cubic-bezier(.2,.8,.2,1)" },
+    );
+  });
+}
+function clearInsertion(section = dropGap.parentElement) {
+  if (section && section === dropGap.parentElement)
+    animatePlacement(section, () => dropGap.remove());
+}
 function select(id) {
+  clearInsertion();
+  root.classList.remove("dragging");
+  $("main section.over")?.classList.remove("over");
   selected = id;
   const targets = $(".targets");
   targets.hidden = !id || !pending(find(id));
@@ -1943,29 +1902,74 @@ function select(id) {
 }
 function source(b) {
   b.draggable = true;
+  // Drag the whole service, even when starting on its icon or secondary link.
+  b.querySelectorAll("a, img").forEach((el) => (el.draggable = false));
   b.ondragstart = (e) => {
     select(b.dataset.id);
+    const placed = b.hasAttribute("data-pos");
+    dropGap.style.height = placed ? b.getBoundingClientRect().height + "px" : "";
+    root.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", selected);
   };
   b.ondragend = () => select("");
 }
-function target(el, apply) {
-  el.ondragover = (e) => {
-    if (selected) {
-      e.preventDefault();
-      el.classList.add("over");
+// Hit-test the grid's layout boxes, not the moving pixels. Once the pointer
+// is inside the gap, keep the same insertion index until it crosses a card.
+function insertion(section, group, e) {
+  const horizontal = Number(section.style.getPropertyValue("--span")) > 1;
+  const bounds = section.getBoundingClientRect();
+  const x = e.clientX - bounds.left, y = e.clientY - bounds.top;
+  let position = group.Items.length;
+  let nearest = Infinity;
+  if (!e.target.closest("h3")) {
+    for (const card of section.querySelectorAll("[data-pos], .dropGap")) {
+      if (card.classList.contains("selected") && section.contains(dropGap)) continue;
+      const dx = x - card.offsetLeft, dy = y - card.offsetTop;
+      const distance = Math.max(0, -dx, dx - card.offsetWidth) +
+        Math.max(0, -dy, dy - card.offsetHeight);
+      if (distance >= nearest) continue;
+      nearest = distance;
+      if (card === dropGap) {
+        position = Number(dropGap.dataset.insert);
+      } else {
+        const after = horizontal ? dx > card.offsetWidth / 2 : dy > card.offsetHeight / 2;
+        position = Number(card.dataset.pos) + Number(after);
+      }
     }
+  }
+  if (dropGap.parentElement !== section || Number(dropGap.dataset.insert) !== position) {
+    if (dropGap.parentElement !== section) clearInsertion();
+    const next = [...section.querySelectorAll("[data-pos]")].find(
+      (card) => Number(card.dataset.pos) >= position,
+    );
+    dropGap.dataset.insert = position;
+    animatePlacement(section, () => section.insertBefore(dropGap, next || null));
+  }
+  return position;
+}
+function target(el, apply, group) {
+  el.ondragover = (e) => {
+    if (!selected) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    el.classList.add("over");
+    if (group) insertion(el, group, e);
   };
-  el.ondragleave = () => el.classList.remove("over");
+  el.ondragleave = (e) => {
+    if (el.contains(e.relatedTarget)) return;
+    el.classList.remove("over");
+    clearInsertion(el);
+  };
   el.ondrop = (e) => {
     e.preventDefault();
     el.classList.remove("over");
-    if (selected) apply(e.target);
+    if (selected) apply(group && insertion(el, group, e));
   };
   el.onclick = (e) => {
     if (selected) {
       e.preventDefault();
-      apply(e.target);
+      apply(group && Number(e.target.closest("[data-pos]")?.dataset.pos ?? group.Items.length));
     }
   };
 }
@@ -1976,16 +1980,18 @@ function move(g, k, id = selected, back) {
     addURL(d, () => move(g, k, id), back);
     return;
   }
-  if (g.Items[k] === id) {
-    select("");
-    return;
-  }
   const origin = view().Groups.find((group) => group.Items.includes(id));
   if (origin) {
-    origin.Items[origin.Items.indexOf(id)] = g.Items[k] || "";
-    g.Items[k] = id;
-  } else if (!g.Items[k]) g.Items[k] = id;
-  else g.Items.splice(k, 0, id);
+    const from = origin.Items.indexOf(id);
+    if (origin === g && from < k) k--;
+    if (origin === g && from === k) {
+      select("");
+      return;
+    }
+    origin.Items.splice(from, 1);
+  }
+  g.Items.splice(k, 0, id);
+  if (dropGap.isConnected) render();
   save();
 }
 const actions = $("#actions");
@@ -2155,17 +2161,17 @@ function render() {
       ["Add new service", "newservice", "service", () => service()],
       ["Add new view", "newview", "view", () => editView(true)],
     ]);
-    const toggleServices = () => {
+    const toggleGroups = () => {
       edit = !edit;
       search.value = "";
       render();
       $(".edit").focus();
     };
-    if (edit) $(".edit").onclick = toggleServices;
+    if (edit) $(".edit").onclick = toggleGroups;
     else
       dropdown($(".edit"), [
         ["Edit view", "rename", "view", layoutEditor],
-        ["Edit services", "editservices", "service", toggleServices],
+        ...(v ? [["Edit groups", "editgroups", "view", toggleGroups]] : []),
       ]);
   }
   const tabs = s.Views.map((v) => v.Name);
@@ -2275,47 +2281,34 @@ function render() {
         if (!selected) group(g);
       };
     }
-    const items = edit && v ? [...g.Items, ""] : g.Items;
-    items.forEach((id, k) => {
+    g.Items.forEach((id, k) => {
       const d = find(id);
-      if ((d && !matches(d)) || (!id && search.value)) return;
-      const linked = !edit && Boolean(d?.ExtraURL);
-      const b = document.createElement(edit ? "button" : d && !linked ? "a" : "div");
+      if (!d || !matches(d)) return;
+      const linked = !edit && Boolean(d.ExtraURL);
+      const b = document.createElement(edit ? "button" : linked ? "div" : "a");
       b.className = edit ? "svc cell" : "svc";
       b.dataset.pos = k;
-      if (d) {
-        if (linked) b.classList.add("dualLink");
-        b.innerHTML = item(d, { linked, showHost: d.ShowHost });
-        b.title = d.Description || d.URL;
-        setProjectTitle(b, d);
-        if (editable) enableQuickEdit(b, d);
-        if (edit) {
-          b.dataset.id = id;
-          if (v) source(b);
-          b.onclick = () => {
-            if (!selected) service(d);
-          };
-        } else if (!linked) {
-          b.href = d.URL;
-          b.target = "_blank";
-          b.rel = "noopener noreferrer";
-        }
-      } else if (edit) {
-        b.textContent = "＋ " + t("Free slot");
-        b.classList.add("freeSlot");
+      if (linked) b.classList.add("dualLink");
+      b.innerHTML = item(d, { linked, showHost: d.ShowHost });
+      b.title = d.Description || d.URL;
+      setProjectTitle(b, d);
+      if (editable) enableQuickEdit(b, d);
+      if (editable && v) {
+        b.dataset.id = id;
+        source(b);
+      }
+      if (edit) {
         b.onclick = () => {
-          if (!selected) chooseSlot(g, k);
+          if (!selected) service(d);
         };
+      } else if (!linked) {
+        b.href = d.URL;
+        b.target = "_blank";
+        b.rel = "noopener noreferrer";
       }
       el.append(b);
     });
-    if (editable && v)
-      target(el, (node) =>
-        move(
-          g,
-          Number(node.closest("[data-pos]")?.dataset.pos ?? g.Items.length),
-        ),
-      );
+    if (editable && v) target(el, (position) => move(g, position), g);
     if (!search.value || shown.length || el.querySelector("a, .cell"))
       grid.append(el);
   }

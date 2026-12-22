@@ -228,8 +228,8 @@ EMBER_ADDR defaults to :8080.
 - Use **+ → Add new service** or **+ → Add new view**. Drag pending items into a group or tap an item
   and then its destination. Drop onto **Only here** or **Everywhere**
   to ignore. Restore items from **Collection → Ignored**.
-- Each manual view has independent groups, slots and exclusions. Edit mode
-  supports moving services, leaving empty slots and reordering groups.
+- Each manual view has independent groups, service order and exclusions. Edit mode
+  supports moving services and reordering groups.
   Auto · Hosts is a computed admin view.
 - Ember suggests an icon from the service name, preferring Simple Icons
   and then selfh.st. A manual choice, including **No icon**, survives
@@ -248,8 +248,8 @@ EMBER_ADDR defaults to :8080.
   Hover or focus to see the project and host. Select the icon to open
   the collection filtered to that project on that host.
   In **Collection**, choose **Ignore here**, **Ignore everywhere**, or
-  **Add** and a destination group. Ember asks for a link only when missing. To change placed services, choose **Edit → Edit services** and
-  select the service in its view. Appearance, density and language take
+  **Add** and a destination group. Ember asks for a link only when missing. Right-click a service to edit it, or use
+  **Edit → Edit groups** and select the service. Appearance, density and language take
   effect immediately.
   Logos belong to their respective owners. Check each mark's license before use.
 
@@ -313,25 +313,21 @@ The services inside the group fill those columns in their existing order.
 Narrow screens temporarily limit spans and column counts. **Reset layout**
 restores default dimensions without moving or deleting services.
 
-### Place services in specific slots
+### Arrange services
 
-Choose **Edit → Edit services** in a manual view. Select a group heading
-to set **Grid slots**. For example, a group spanning two columns with
-six slots has three rows when both columns fit. Reducing the slot count
-only removes empty slots at the end. Move any services out of those
-slots first.
-
-- Select **Free slot** to search for a pending service or move one
-  already in this view. The extra slot at the end can be reserved.
-- Drag a placed service onto another to swap them, or onto an empty
-  slot to leave a gap behind. Dropping a pending service on an occupied
-  slot inserts it before the existing service.
-- Choose **Remove empty slot** to close a gap. Later slots move up.
-  Changes affect only this view.
+Drag a service directly in any manual view with editing access. Dashed
+outlines appear while dragging. The other services slide aside to preview
+the new position. The highlighted gap disappears when you cancel.
+Use the top or bottom half of a service in a single column,
+or its left or right half in a multi-column group. Drop on a group heading
+to append, including in an empty group. Use **Edit → Edit groups** to
+create, rename, resize or reorder groups.
+Moving or removing a service closes the gap automatically. The remaining
+services keep their relative order. Changes affect only this view.
 
 ### Add a second address
 
-Under **Edit → Edit services**, use **URL / IP** and **Port** for the
+In the service editor, use **URL / IP** and **Port** for the
 primary address. The optional **URL** field adds a second clickable link
 below it. Both addresses apply to every view and are visible to LAN readers
 when the service is placed. Use HTTP or HTTPS links without credentials.
@@ -533,7 +529,8 @@ Test, save and scan. No Docker daemon TCP listener is required.
   the management port 8000, skipping the proxy listeners. Multiple
   possible addresses or responding ports leave the choice to you.
 - Pending includes all eligible unassigned services in a manual view.
-  The dashboard displays up to 20 matching cards. Open **Collection** to
+  The dashboard shows up to 20 matching cards. When you place or ignore
+  one, the next matching service moves up automatically. Open **Collection** to
   search the full list. The toolbar badge counts all pending services
   in this view. Drag or select a pending card to show the floating
   ignore targets. Drag a card into a group or select **Add** in

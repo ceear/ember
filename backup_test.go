@@ -66,6 +66,9 @@ func TestBackupRestore(t *testing.T) {
 	for _, raw := range [][]byte{[]byte("{}"), append(bytes.Clone(data), '!'), bytes.Replace(data, []byte(backupFormat), []byte("unknown"), 1), bytes.Replace(data, []byte(`"Kind":"arcane"`), []byte(`"Kind":"arcane","APIKey":"hidden"`), 1)} {
 		call("/preview", raw, "", true, 400)
 	}
+	// Restore an older backup containing reserved positions.
+	b.Dashboard.Views[0].Groups[0].Items = []string{"", "one", ""}
+	data, _ = json.Marshal(b)
 	preview := func() string {
 		var result struct{ Token string }
 		if json.Unmarshal(call("/preview", data, "", true, 200), &result) != nil || result.Token == "" {
@@ -89,7 +92,7 @@ func TestBackupRestore(t *testing.T) {
 		t.Fatal("safety copy")
 	}
 	restored, _ := a.load()
-	if restored.Views[0].Name != "Applications" || !restored.Services[0].ManualFields.Port || restored.Views[0].Groups[0].Items[1] != "one" || restored.Revision != 3 {
+	if restored.Views[0].Name != "Applications" || !restored.Services[0].ManualFields.Port || len(restored.Views[0].Groups[0].Items) != 1 || restored.Views[0].Groups[0].Items[0] != "one" || restored.Revision != 3 {
 		t.Fatal("dashboard not restored")
 	}
 	hosts, err := a.connections()

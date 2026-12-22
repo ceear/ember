@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -208,12 +209,23 @@ func must(e error) {
 		log.Fatal(e)
 	}
 }
+// Older dashboards and backups used empty IDs to reserve positions.
+func (s *State) compactGroups() {
+	for _, v := range s.Views {
+		for i := range v.Groups {
+			g := &v.Groups[i]
+			g.Items = slices.DeleteFunc(g.Items, func(id string) bool { return id == "" })
+		}
+	}
+}
+
 func (a *Server) load() (State, error) {
 	var s State
 	var raw string
 	e := a.db.QueryRow("SELECT data FROM dashboard WHERE id=1").Scan(&raw)
 	if e == nil {
 		e = json.Unmarshal([]byte(raw), &s)
+		s.compactGroups()
 		// Promote legacy view links without discarding conflicting overrides.
 		for i := range s.Views {
 			links := s.Views[i].Links
@@ -367,6 +379,7 @@ func (a *Server) api(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(403)
 			return
 		}
+		s.compactGroups()
 		s.trackEdits(current)
 		if s.Revision != current.Revision || !a.store(s, dashboardEvents(current, s, admin)...) {
 			a.record(event{Kind: "system"}.entry("warn", "Dashboard save failed", "Revision conflict or storage error"))

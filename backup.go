@@ -213,6 +213,7 @@ func (a *Server) backupAPI(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(409)
 			return
 		}
+		input.Dashboard.compactGroups()
 		input.Dashboard.Revision = current.Revision
 		tx, err := a.db.Begin()
 		if err != nil {

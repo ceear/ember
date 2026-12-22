@@ -103,9 +103,10 @@ window.demo = {
     if (path === "logout") localStorage.removeItem("ember.sample");
     if (path === "state" && body)
       localStorage.setItem("ember.sample", JSON.stringify(body));
-    return new Response(
-      localStorage.getItem("ember.sample") || JSON.stringify(sample),
-    );
+    const state = JSON.parse(localStorage.getItem("ember.sample")) || sample;
+    for (const view of state.Views)
+      for (const group of view.Groups) group.Items = group.Items.filter(Boolean);
+    return new Response(JSON.stringify(state));
   },
   image(icon) {
     if (!/^(simple|selfhst|mdi)\/[a-zA-Z0-9._-]+$/.test(icon)) return "";

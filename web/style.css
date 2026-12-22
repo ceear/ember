@@ -788,6 +788,41 @@
   background: #462831;
   color: #ffabb7;
 }
+/* Draw the temporary edit outlines without changing the drag source layout. */
+#ember.dragging main [data-pos]:not(.selected) {
+  outline: 1px dashed var(--muted);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+#ember.dragging main .selected {
+  opacity: .48;
+}
+#ember.dragging main section {
+  position: relative;
+}
+#ember.dragging main [data-pos] {
+  pointer-events: none;
+}
+#ember.dragging section:has(.dropGap) .selected {
+  position: absolute;
+  opacity: 0;
+}
+#ember .dropGap {
+  position: relative;
+  min-height: var(--service-height, 51px);
+  pointer-events: none;
+}
+#ember .dropGap::before {
+  content: "";
+  position: absolute;
+  inset: 2px 0;
+  border: 1px dashed var(--brand);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+}
+#ember section:has(.cell) .dropGap {
+  margin-bottom: 5px;
+}
 #ember.choosing section,
 #ember .inbox [aria-pressed="true"] {
   outline: 1px dashed var(--brand);
@@ -1616,40 +1651,6 @@ html:has(#ember dialog[open]) {
 }
 #ember .dualLink a:hover small {
   text-decoration: underline;
-}
-#ember .slotChoices {
-  max-height: 48dvh;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-#ember .slotChoices button {
-  width: 100%;
-  padding: 10px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-#ember .slotChoices button > span {
-  flex: 1;
-  min-width: 0;
-}
-#ember .slotChoices button > small {
-  color: var(--violet);
-}
-#ember .resizeSlot {
-  margin-top: 14px;
-}
-#ember .cell.freeSlot {
-  color: var(--violet);
-  background: var(--soft);
-  justify-content: center;
-  text-align: center;
-  border: 1px dashed var(--line);
-  font-size: 13px;
-}
-#ember .cell.freeSlot:hover {
-  background: var(--tint);
-  border-color: var(--brand);
 }
 #ember .updateCommand {
   background: var(--soft);
