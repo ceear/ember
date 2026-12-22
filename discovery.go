@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 type Host struct {
@@ -84,6 +86,9 @@ func networkCandidate(h Host, c Container, direct map[string]bool) Service {
 		if strings.EqualFold(path.Base(imageRepository(c.Image)), title+"-agent") {
 			name += " Agent"
 		}
+	} else if name != "" {
+		first, size := utf8.DecodeRuneInString(name)
+		name = string(unicode.ToUpper(first)) + name[size:]
 	}
 	d := Service{RuntimeState: c.State, fallbackName: fallbackName, HostIP: hostIP(h.Address), ID: rand.Text(), Name: name, Host: h.Name, Source: h.Name + "/" + source, Description: imageLabel(l, "description", "description"), Image: metadata(c)}
 	for _, ep := range c.NetworkSettings.Networks {
@@ -308,6 +313,7 @@ func merge(s *State, h Host, items []Service) {
 			d.KeepPending = old.KeepPending
 			d.Icon, d.NoIcon = old.Icon, old.NoIcon
 			d.ShowHost = old.ShowHost
+			d.HideStale = old.HideStale
 			d.ExtraURL = old.ExtraURL
 			placed := s.placed(old.ID)
 			if old.KeepPending || placed {

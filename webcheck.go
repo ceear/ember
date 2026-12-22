@@ -15,22 +15,30 @@ var webClient = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
+func webStatus(ctx context.Context, client *http.Client, link string) int {
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, link, nil)
+	if err != nil {
+		return 0
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return 0
+	}
+	res.Body.Close()
+	return res.StatusCode
+}
+
 func webEndpoint(ctx context.Context, addr string) string {
 	schemes := []string{"http://", "https://"}
 	var fallback string
 	for _, scheme := range schemes {
 		link := scheme + addr
-		req, err := http.NewRequestWithContext(ctx, http.MethodHead, link, nil)
-		if err != nil {
+		status := webStatus(ctx, webClient, link)
+		if status == 0 {
 			continue
 		}
-		res, err := webClient.Do(req)
-		if err != nil {
-			continue
-		}
-		res.Body.Close()
 		// A TLS listener may answer plaintext requests with HTTP 400.
-		if res.StatusCode == http.StatusBadRequest && scheme == "http://" {
+		if status == http.StatusBadRequest && scheme == "http://" {
 			fallback = link
 			continue
 		}

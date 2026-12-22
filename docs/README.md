@@ -303,6 +303,28 @@ A successful scan marks containers absent from the source as **Missing**.
 Their entries remain available for later scans. Use **Ignore everywhere**
 to hide a retired service.
 
+Ember uses the image title as the display name when available. Otherwise,
+it capitalizes the first character of the Compose service name or container
+name. Scans update existing entries and preserve names you edited manually.
+
+### Last seen
+
+Every ten minutes, the Ember server checks each saved service with a web
+address, including pending entries. It skips globally ignored and non-web
+services. The check sends a HEAD request to the root of the configured
+HTTP or HTTPS address. If that fails, Ember tries the additional URL.
+Any HTTP response counts, including a login challenge or an error page.
+
+A thin amber line appears on the left of the dashboard entry after more
+than an hour without a response. For a service that has never responded,
+the hour starts at its first check. Hover over the entry or open **Edit
+service** to see the last successful check in your local time.
+
+If only your browser can reach a service, turn off **Mark after 1 hour
+without a response** in its editor. Checks continue for that service.
+Ember keeps the latest timestamps in its database and excludes them from
+dashboard exports.
+
 ### How Ember chooses a link
 
 Ember reads explicit links and simple Traefik host rules. To specify a URL,

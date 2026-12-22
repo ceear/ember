@@ -2171,3 +2171,19 @@ html:has(#ember dialog[open]) {
 }
 #ember .resetOption:hover { color: var(--violet); }
 #ember .viewDialog .content > small { background: var(--soft); border-radius: 8px; padding: 10px; }
+
+#ember main .svc.stale {
+  position: relative;
+  overflow: visible;
+}
+#ember main .svc.stale::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 18%;
+  bottom: 18%;
+  width: 3px;
+  border-radius: 3px;
+  background: #d99729;
+  pointer-events: none;
+}

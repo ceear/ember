@@ -4,6 +4,10 @@ const $ = (s) => document.querySelector(s),
   form = $("form"),
   search = $("header input");
 const de = {
+  "Last seen": "Zuletzt erreichbar",
+  "Not checked yet": "Noch nicht geprüft",
+  "No response yet": "Noch keine Antwort",
+  "Mark after 1 hour without a response": "Nach 1 Stunde ohne Antwort markieren",
   Source: "Quelle",
   Website: "Website",
   Documentation: "Dokumentation",
@@ -252,6 +256,38 @@ async function request(
   return r;
 }
 const canEdit = () => s.Admin || s.OpenEditing;
+let webChecks = {};
+function lastSeenText(id) {
+  const stamp = webChecks[id];
+  if (!stamp) return t("Not checked yet");
+  if (!stamp.Seen) return t("No response yet");
+  return t("Last seen") + " · " + new Date(stamp.Seen * 1000).toLocaleString(lang);
+}
+function showCheck(el, d) {
+  const stamp = webChecks[d.ID];
+  el.classList.toggle("stale", Boolean(stamp?.Stale && !d.HideStale));
+  el.title = [el.dataset.baseTitle, stamp && lastSeenText(d.ID)].filter(Boolean).join("\n");
+}
+async function refreshChecks() {
+  if (window.demo || !s || document.hidden) return;
+  const state = s, revision = s.Revision;
+  try {
+    const checks = await (await request("last-seen")).json();
+    if (s !== state || revision !== s.Revision) return;
+    webChecks = checks;
+    document.querySelectorAll("main [data-check-id]").forEach(el => {
+      const d = find(el.dataset.checkId);
+      if (d) showCheck(el, d);
+    });
+    document.querySelectorAll("[data-seen-id]").forEach(el => {
+      el.textContent = lastSeenText(el.dataset.seenId);
+    });
+  } catch {
+    // Keep the previous display when Ember itself is temporarily unavailable.
+  }
+}
+setInterval(refreshChecks, 60000);
+document.addEventListener("visibilitychange", refreshChecks);
 async function load() {
   const first = !s;
   s = await (await request("state")).json();
@@ -266,6 +302,7 @@ async function load() {
   if (index > s.Views.length || (!canEdit() && index === s.Views.length))
     index = 0;
   render();
+  refreshChecks();
 }
 // A backdrop click targets the dialog, as do clicks on its scrollbar.
 function backdrop(event) {
@@ -1382,6 +1419,11 @@ function service(
       '<label class="showHost">' + t("Show host on dashboard") +
       '<input type="checkbox" role="switch" name="ShowHost"' +
       (d.ShowHost ? " checked" : "") + "></label>" +
+      (window.demo ? "" : '<label class="showHost"><span>' +
+        t("Mark after 1 hour without a response") +
+        '<small data-seen-id="' + esc(d.ID) + '">' + esc(lastSeenText(d.ID)) +
+        '</small></span><input type="checkbox" role="switch" name="MarkStale"' +
+        (d.HideStale ? "" : " checked") + "></label>") +
       (d.Source ? editorOrigin(d) : "") + "</div>",
     (data) => {
       const keepLink = !adding && d.Source && data.URL === address && data.Port === port;
@@ -1411,6 +1453,8 @@ function service(
         message(t("Please check this field."));
         return;
       }
+      if (d.URL !== data.URL.trim() || d.ExtraURL !== extra) delete webChecks[d.ID];
+      if (!window.demo) d.HideStale = data.MarkStale !== "on";
       d.ExtraURL = extra;
       d.ShowHost = data.ShowHost === "on";
       if (data.URL) delete d.SuggestedURL;
@@ -2484,6 +2528,9 @@ function render() {
       fillServiceIcon(b, d);
       b.title = d.Description || d.URL;
       setProjectTitle(b, d);
+      b.dataset.checkId = id;
+      b.dataset.baseTitle = b.title;
+      showCheck(b, d);
       if (editable) enableQuickEdit(b, d);
       if (editable && v) {
         b.dataset.id = id;

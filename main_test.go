@@ -97,7 +97,7 @@ func TestComposeProject(t *testing.T) {
 	}}
 	s := initial()
 	d := candidate(h, c)
-	if d.Project != "forgejo" || d.Name != "db" {
+	if d.Project != "forgejo" || d.Name != "Db" {
 		t.Fatal("missing Compose metadata")
 	}
 	d.Project, d.Manual, d.Name = "", true, "Custom"
@@ -105,6 +105,27 @@ func TestComposeProject(t *testing.T) {
 	merge(&s, h, []Service{candidate(h, c)})
 	if s.Services[0].Project != "forgejo" || s.Services[0].Name != "Custom" {
 		t.Fatal("rescan must refresh project without replacing manual edits")
+	}
+}
+
+func TestFallbackNameOnRescan(t *testing.T) {
+	h := Host{Name: "lab"}
+	c := Container{Names: []string{"/bichon"}}
+	s := initial()
+	s.Services = []Service{{ID: "existing", Source: "lab/bichon", Name: "bichon"}}
+	s.Views[0].Groups[0].Items = []string{"existing"}
+	merge(&s, h, []Service{candidate(h, c)})
+	if len(s.Services) != 1 || s.Services[0].ID != "existing" || s.Services[0].Name != "Bichon" {
+		t.Fatal(s.Services)
+	}
+	s.Services[0].Name = "myMail"
+	s.Services[0].ManualFields.Name = true
+	merge(&s, h, []Service{candidate(h, c)})
+	if s.Services[0].Name != "myMail" {
+		t.Fatal("manual name overwritten")
+	}
+	if got := candidate(h, Container{Names: []string{"/über-Test"}}); got.Name != "Über-Test" {
+		t.Fatal(got.Name)
 	}
 }
 
@@ -129,6 +150,7 @@ func TestDiscovery(t *testing.T) {
 	s.Services[0].Ignored = true
 	s.Services[0].ExtraURL = "https://git.example.org"
 	s.Services[0].ShowHost = true
+	s.Services[0].HideStale = true
 	s.Services[0].Icon = "simple/forgejo"
 	merge(&s, h, nil)
 	if !s.Services[0].Missing {
@@ -141,7 +163,7 @@ func TestDiscovery(t *testing.T) {
 	if s.Services[0].ExtraURL != "https://git.example.org" {
 		t.Fatal("lost secondary URL")
 	}
-	if !s.Services[0].ShowHost {
+	if !s.Services[0].ShowHost || !s.Services[0].HideStale {
 		t.Fatal("lost host display preference")
 	}
 	if s.Services[0].Icon != "simple/forgejo" || s.Services[0].Manual {

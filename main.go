@@ -40,6 +40,7 @@ type Service struct {
 	NoWeb                                          bool   `json:",omitempty"`
 	KeepPending                                    bool   `json:",omitempty"`
 	NoIcon                                         bool   `json:",omitempty"`
+	HideStale                                      bool   `json:",omitempty"`
 	ShowHost                                       bool   `json:",omitempty"`
 	DirectIP                                       bool   `json:",omitempty"`
 	HostIP                                         string `json:",omitempty"`
@@ -195,6 +196,7 @@ func openDB(path string) *sql.DB {
 	db.SetMaxOpenConns(1)
 	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS docker_hosts(name TEXT PRIMARY KEY, config TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS activity(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, level TEXT, kind TEXT, action TEXT, run TEXT, connection TEXT, host TEXT, service TEXT, detail TEXT);
+ CREATE TABLE IF NOT EXISTS last_seen(id TEXT PRIMARY KEY, target BLOB, first_check INTEGER, checked INTEGER, seen INTEGER);
  CREATE TABLE IF NOT EXISTS scan_status(name TEXT PRIMARY KEY, status TEXT NOT NULL);`)
 	must(err)
 	_, e = db.Exec("CREATE TABLE IF NOT EXISTS dashboard(id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data)))")
@@ -337,7 +339,7 @@ func (a *Server) api(w http.ResponseWriter, r *http.Request) {
 			delete(a.sessions, cookie.Value)
 			a.mu.Unlock()
 		}
-	case "GET /api/state":
+	case "GET /api/state", "GET /api/last-seen":
 		s, e := a.load()
 		if e != nil {
 			w.WriteHeader(500)
@@ -345,6 +347,15 @@ func (a *Server) api(w http.ResponseWriter, r *http.Request) {
 		}
 		if !admin && !s.OpenEditing {
 			s.public()
+		}
+		if r.URL.Path == "/api/last-seen" {
+			checks, err := a.lastSeen(s)
+			if err != nil {
+				w.WriteHeader(500)
+				return
+			}
+			json.NewEncoder(w).Encode(checks)
+			return
 		}
 		json.NewEncoder(w).Encode(struct {
 			State
@@ -436,6 +447,7 @@ func main() {
 	a.record(system.entry("info", "Ember started", version))
 	fmt.Println("Ember listening on", addr)
 	go a.poll()
+	go a.pollLastSeen(ctx)
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
 	select {
