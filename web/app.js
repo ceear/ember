@@ -331,10 +331,11 @@ async function save(keepOpen = false) {
     root.inert = false;
   }
 }
-function modal(title, html, submit, side = false) {
-  form.onchange = form.onkeydown = form.onpointerdown = dialog.onscroll = null;
-  dialog.className = side ? "side" : "";
-  dialog.setAttribute("aria-label", t(title));
+function modal(title, html, submit, side = false, layer = dialog) {
+  const form = layer.querySelector("form");
+  form.onchange = form.onkeydown = form.onpointerdown = layer.onscroll = null;
+  layer.className = side ? "side" : "";
+  layer.setAttribute("aria-label", t(title));
   form.innerHTML =
     '<div class="top"><strong>' +
     esc(t(title)) +
@@ -350,9 +351,9 @@ function modal(title, html, submit, side = false) {
         t(title === "Sign in" ? title : "Save") +
         "</button></div>"
       : "");
-  $(".end").ariaLabel = t("Close");
-  $(".end").onclick = () => dialog.close();
-  if (submit) $(".bottom button").onclick = () => dialog.close();
+  form.querySelector(".end").ariaLabel = t("Close");
+  form.querySelector(".end").onclick = () => layer.close();
+  if (submit) form.querySelector(".bottom button").onclick = () => layer.close();
   form.onsubmit = (e) => {
     e.preventDefault();
     if (!submit) return;
@@ -370,7 +371,8 @@ function modal(title, html, submit, side = false) {
     }
     submit(Object.fromEntries(new FormData(form)));
   };
-  if (!dialog.open) dialog.showModal();
+  if (!layer.open) layer.showModal();
+  return form;
 }
 Object.assign(de, {
   General: "Allgemein",
@@ -395,6 +397,8 @@ Object.assign(de, {
   "Reset all demo changes?": "Alle Änderungen in der Demo zurücksetzen?",
 });
 const settingsIcons = {
+  viewGrid: "M3 4h18v16H3zM3 9h18M10 9v11",
+  trash: "M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7",
   backup: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
   activity: "M2 12h5l3-8 4 16 3-8h5",
   updates:
@@ -1036,13 +1040,11 @@ function layoutEditor() {
     '"></label>';
   const eight = [1, 2, 3, 4, 5, 6, 7, 8];
   modal(
-    "Edit view",
-    '<div class="row"><strong>' +
+    "Layout",
+    '<div class="viewSummary"><strong>' +
       esc(v?.Name || t("Auto · Hosts")) +
       '</strong><small class="actual"></small></div><div class="mini" aria-hidden="true"></div>' +
-      "<h3>" +
-      t("Layout") +
-      '</h3><div class="layoutFields">' +
+      '<div class="layoutFields">' +
       selectField("Columns", "Columns", ["Auto", ...eight], l.Columns || 0) +
       selectField("Mobile", "Mobile columns", ["Auto", 1, 2], l.Mobile || 0) +
       selectField(
@@ -1061,10 +1063,8 @@ function layoutEditor() {
       '</div><div class="layoutFields gaps">' +
       range("ColumnGap", "Column gap", x, 48) +
       range("GroupGap", "Group gap", y, 64) +
-      "</div><small>" +
-      t("Settings apply immediately") +
-      "</small>" +
-      (v
+      "</div>" +
+      (v?.Groups.length
         ? "<details><summary>" +
           t("Group widths") +
           '</summary><div class="layoutFields">' +
@@ -1078,14 +1078,12 @@ function layoutEditor() {
           ).join("") +
           "</div></details>"
         : "") +
-      '<div class="row">' +
-      btn("Reset layout", "resetGrid outline") +
-      (v ? btn("Rename view", "renameView") : "") +
-      "</div>",
-    null,
-    true,
+      '<div class="layoutFooter"><small>' + t("Settings apply immediately") +
+      "</small>" + btn("Reset layout", "resetGrid outline") + "</div>",
   );
-  dialog.classList.add("layoutSide");
+  dialog.classList.add("viewDialog", "viewLayoutPage");
+  dialog.scrollTop = 0;
+  if (v) addViewBackButton(".viewLayout");
   applyGrid();
   const persist = async () => {
     form.inert = true;
@@ -1124,18 +1122,99 @@ function layoutEditor() {
     await persist();
     if (dialog.open) layoutEditor();
   };
-  if (v) $(".renameView").onclick = () => editView(false);
 }
 
+Object.assign(de, {
+  Rename: "Umbenennen",
+  "Reset view": "Ansicht zurücksetzen",
+  "Delete view": "Ansicht löschen",
+  "Columns, spacing and group widths": "Spalten, Abstände und Gruppenbreiten",
+  "Clear assignments or remove groups too": "Zuweisungen aufheben oder auch Gruppen entfernen",
+  "Clear assignments": "Zuweisungen aufheben",
+  "Clear assignments and groups": "Zuweisungen und Gruppen entfernen",
+  "Keep all groups and their widths.": "Alle Gruppen und ihre Breiten bleiben erhalten.",
+  "Start with an empty view.": "Mit einer leeren Ansicht beginnen.",
+  "Services and other views stay unchanged.": "Dienste und andere Ansichten bleiben unverändert.",
+  "Keep at least one view.": "Mindestens eine Ansicht muss erhalten bleiben.",
+  "Review reset": "Weiter",
+  "Reset view?": "Ansicht zurücksetzen?",
+  "Drag to reorder or use Alt + Left / Right": "Zum Verschieben ziehen oder Alt + Links / Rechts drücken",
+  group: "Gruppe", groups: "Gruppen", service: "Dienst", services: "Dienste",
+});
+function viewSummary(v) {
+  const count = v.Groups.reduce((n, g) => n + g.Items.length, 0);
+  return v.Groups.length + " " + t(v.Groups.length === 1 ? "group" : "groups") +
+    " · " + count + " " + t(count === 1 ? "service" : "services");
+}
+function addViewBackButton(target) {
+  $(".top").insertAdjacentHTML("afterbegin",
+    '<button type="button" class="backView" aria-label="' + esc(t("Back")) + '">' +
+    settingIcon("back") + "</button>");
+  const back = $(".backView");
+  back.onclick = () => {
+    viewMenu();
+    $(target).focus();
+  };
+  back.focus();
+}
+function viewMenu() {
+  const v = view();
+  if (!v) return layoutEditor();
+  modal("Edit view",
+    '<div class="viewSummary"><span><strong>' + esc(v.Name) + "</strong><small>" +
+    viewSummary(v) + "</small></span>" + btn("Rename", "renameView outline") + "</div>" +
+    settingsLink("viewLayout", "viewGrid", "Layout", "Columns, spacing and group widths") +
+    settingsLink("viewReset", "updates", "Reset view", "Clear assignments or remove groups too") +
+    settingsLink("deleteView", "trash", "Delete view", s.Views.length > 1 ? "" : "Keep at least one view.")
+  );
+  dialog.classList.add("viewDialog");
+  $(".renameView").onclick = () => editView(false);
+  $(".viewLayout").onclick = layoutEditor;
+  $(".viewReset").onclick = resetView;
+  $(".deleteView").disabled = s.Views.length === 1;
+  $(".deleteView").onclick = async () => {
+    if (s.Views.length <= 1 || !await message(t("Delete view?"), "Delete view",
+      v.Name + " · " + viewSummary(v) + ". " + t("Services stay in the collection."))) return;
+    if (localStorage.startup === "name:" + v.Name) localStorage.removeItem("startup");
+    s.Views.splice(index, 1);
+    index = Math.min(index, s.Views.length - 1);
+    search.value = "";
+    save();
+  };
+}
+function resetView() {
+  const v = view();
+  const option = (value, label, hint) =>
+    '<label class="resetOption"><input type="radio" name="scope" value="' + value + '"' +
+    (value === "items" ? " checked" : "") + '><span>' + t(label) +
+    "<small>" + t(hint) + "</small></span></label>";
+  modal("Reset view",
+    '<div class="viewSummary"><strong>' + esc(v.Name) + "</strong><small>" + viewSummary(v) + "</small></div>" +
+    option("items", "Clear assignments", "Keep all groups and their widths.") +
+    option("groups", "Clear assignments and groups", "Start with an empty view.") +
+    "<small>" + t("Services and other views stay unchanged.") + "</small>",
+    async ({ scope }) => {
+      const clearGroups = scope === "groups";
+      const action = clearGroups ? "Clear assignments and groups" : "Clear assignments";
+      if (!await message(t("Reset view?"), "Reset view",
+        v.Name + " · " + viewSummary(v) + ". " + t(action) + ". " + t("Services stay in the collection."))) return;
+      if (clearGroups) v.Groups = [];
+      else for (const g of v.Groups) g.Items = [];
+      delete v.Links;
+      search.value = "";
+      save();
+    },
+  );
+  dialog.classList.add("viewDialog");
+  addViewBackButton(".viewReset");
+  $(".bottom button").onclick = $(".backView").onclick;
+  $(".bottom .action").textContent = t("Review reset");
+}
 function editView(create) {
   modal(
-    create ? "New view" : "Edit view",
-    input("Name", create ? "" : view().Name, "text", true) +
-      (create
-        ? input("Group", "", "text", true)
-        : s.Views.length > 1
-          ? btn("Delete", "delete")
-          : ""),
+    create ? "New view" : "Rename view",
+    '<div class="fields">' + input("Name", create ? "" : view().Name, "text", true) +
+    (create ? input("Group", "", "text", true) : "") + "</div>",
     (data) => {
       if (create) {
         edit = false;
@@ -1154,16 +1233,7 @@ function editView(create) {
       save();
     },
   );
-  if ($(".delete"))
-    $(".delete").onclick = async () => {
-      if (await message(t("Delete view?"), "Delete", view().Name + " · " + t("Services stay in the collection."))) {
-        if (localStorage.startup === "name:" + view().Name)
-          localStorage.removeItem("startup");
-        s.Views.splice(index, 1);
-        index = 0;
-        save();
-      }
-    };
+  if (!create) $(".bottom button").onclick = viewMenu;
 }
 function remove(v, id) {
   if (v.Links) delete v.Links[id];
@@ -1204,12 +1274,14 @@ function normalizeAddress(address) {
   if (!/^https?:\/\//i.test(url)) url = "http://" + url;
   return /^https?:\/\/[^/?#\\]/i.test(url) && validURL(url) ? url : "";
 }
-function enableQuickEdit(card, d) {
+function enableQuickEdit(card, d, returnToCollection) {
   card.oncontextmenu = (event) => {
-    if (event.shiftKey || event.pointerType === "touch") return;
+    if (event.shiftKey || event.pointerType === "touch" || event.target.closest("#originTip")) return;
     event.preventDefault();
     select("");
-    service(d);
+    const scroll = dialog.scrollTop;
+    const back = returnToCollection && (() => returnToCollection(scroll));
+    service(d, { back });
   };
 }
 function imageDetails(image) {
@@ -1277,8 +1349,23 @@ function service(
 ) {
   const { address, port } = splitServiceURL(d.URL || d.SuggestedURL || d.HostIP || "");
   const placed = view() && includes(view(), d.ID);
+  // Keep the Collection mounted and let the browser handle focus and Escape.
+  const editor = back ? document.createElement("dialog") : dialog;
+  if (back) {
+    const fields = document.createElement("form");
+    fields.noValidate = true;
+    editor.append(fields);
+    root.append(editor);
+    editor.onclose = () => editor.remove();
+  }
+  async function saveEdit() {
+    if (back) editor.close();
+    if (!back || adding) return save();
+    await save(true);
+    if (dialog.open) back();
+  }
   const picker = iconPicker(d, adding);
-  modal(
+  const form = modal(
     adding || !d.Name ? "Add service" : "Edit service",
     '<div class="fields serviceFields"><div class="serviceName">' +
       '<button class="preview" type="button" popovertarget="chooseIcon" aria-label="' +
@@ -1335,14 +1422,17 @@ function service(
       }
       d.Icon = automatic ? "" : icon;
       d.NoIcon = !automatic && !icon;
-      if (place) place();
-      else save();
+      if (place) {
+        if (back) editor.close();
+        place();
+      } else saveEdit();
     },
+    false,
+    editor,
   );
-  dialog.classList.add("serviceEditor");
-  dialog.scrollTop = 0;
+  editor.classList.add("serviceEditor");
+  editor.scrollTop = 0;
   const bottom = form.querySelector(".bottom");
-  if (back) bottom.querySelector("button").onclick = back;
   if (adding) bottom.querySelector(".action").textContent = t("Save and add");
   bottom.insertAdjacentHTML("afterbegin", '<div class="serviceActions">' +
     (placed ? btn("Remove from view", "unplace") : "") +
@@ -1350,10 +1440,10 @@ function service(
   const addDescription = form.querySelector(".addDescription");
   if (addDescription) addDescription.onclick = () => {
     addDescription.hidden = true;
-    $(".description").hidden = false;
+    form.querySelector(".description").hidden = false;
     form.elements.Description.focus();
   };
-  picker.mount();
+  picker.mount(form);
   const urlField = form.elements.URL, portField = form.elements.Port;
   portField.min = 1;
   portField.max = 65535;
@@ -1364,13 +1454,13 @@ function service(
       portField.value = parts.port;
     }
   };
-  if ($(".unplace"))
-    $(".unplace").onclick = () => {
+  if (form.querySelector(".unplace"))
+    form.querySelector(".unplace").onclick = () => {
       remove(view(), d.ID);
-      save();
+      saveEdit();
     };
-  if ($(".delete"))
-    $(".delete").onclick = async () => {
+  if (form.querySelector(".delete"))
+    form.querySelector(".delete").onclick = async () => {
       if (await message(
         t("Delete service from Ember?"),
         "Delete",
@@ -1378,7 +1468,7 @@ function service(
       )) {
         s.Views.forEach((v) => remove(v, d.ID));
         s.Services = s.Services.filter((x) => x !== d);
-        save();
+        saveEdit();
       }
     };
   (adding ? address && !port ? portField : urlField : form.elements.Name).focus();
@@ -1461,10 +1551,10 @@ function iconPicker(d, adding) {
     btn("Use icon", "useIcon") + "</div>" +
     '<div class="iconOptions">' + btn("Automatic", "autoIcon") +
     btn("No icon", "clear") + btn("Custom URL", "customIcon") + "</div></div>";
-  function mount() {
-    const f = form.elements, preview = $(".preview"), picker = $("#chooseIcon"),
-      field = f["Search icons"], custom = f["Icon URL"], box = $(".icons"),
-      lookup = $(".lookup"), customPane = $(".custom"), toggle = $(".customIcon");
+  function mount(form) {
+    const f = form.elements, preview = form.querySelector(".preview"), picker = form.querySelector("#chooseIcon"),
+      field = f["Search icons"], custom = f["Icon URL"], box = picker.querySelector(".icons"),
+      lookup = picker.querySelector(".lookup"), customPane = picker.querySelector(".custom"), toggle = picker.querySelector(".customIcon");
     function addresses() {
       // An unresolved IP alone would show the host's default site.
       const unresolved = (adding || !d.URL) && !f.Port.value && validHostIP(f.URL.value);
@@ -1621,8 +1711,8 @@ function collectionActions(d) {
   return (
     (view() ? button("Ignore here", "ignoreHere", cross) : "") +
     button("Ignore everywhere", "ignoreAll", circled) +
-    (view()
-      ? '<span class="entryIcon addGroup">' + icon(plus) +
+    (view() && !view().Groups.length ? button("New group", "firstGroup", plus) : view()
+      ? '<span class="entryIcon addGroup">'  + icon(plus) +
         '<select class="place"' + label("Add") + '>' +
         '<option value="" disabled selected>' + t("Add") + "</option>" +
         view().Groups.map((g, i) =>
@@ -1828,7 +1918,9 @@ function collection(filter = 0, query = "", scroll = 0, projectScope = null) {
   rows.forEach((el, j) => {
     const d = entries[j];
     fillServiceIcon(el, d);
-    const back = () => collection(filter, field.value, dialog.scrollTop, projectScope);
+    const reopen = position => collection(filter, field.value, position, projectScope);
+    const back = () => reopen(dialog.scrollTop);
+    enableQuickEdit(el, d, reopen);
     for (const [selector, global] of [[".ignoreHere", false], [".ignoreAll", true]]) {
       const button = el.querySelector(selector);
       if (button) button.onclick = async () => {
@@ -1848,14 +1940,17 @@ function collection(filter = 0, query = "", scroll = 0, projectScope = null) {
     };
     const add = el.querySelector(".addService");
     if (add) add.onclick = () => service(d, { adding: true, back });
+    const firstGroup = el.querySelector(".firstGroup");
+    if (firstGroup) firstGroup.onclick = () => group(null, back);
     const place = el.querySelector(".place");
     if (place) place.onchange = () => {
       const g = view().Groups[Number(place.value)];
+      place.value = "";
       move(g, g.Items.length, d.ID, back);
     };
   });
 }
-function group(g) {
+function group(g, back) {
   modal(
     g ? "Group" : "New group",
     '<div class="fields">' +
@@ -1876,9 +1971,11 @@ function group(g) {
       const values = { Name: data.Name, Span: Number(data.Span) + 1 };
       if (g) Object.assign(g, values);
       else view().Groups.push({ ...values, Items: [] });
-      save();
+      if (back) save(true).then(() => { if (dialog.open) back(); });
+      else save();
     },
   );
+  if (back) $(".bottom button").onclick = back;
   if (!g) return;
   const groups = view().Groups,
     i = groups.indexOf(g);
@@ -2145,6 +2242,54 @@ function signIn() {
     },
   );
 }
+// Only manual tabs take part. Move to the hovered tab's position and keep
+// the active view by identity, including when another tab crosses it.
+function enableViewOrdering(tabs) {
+  let from = -1;
+  function clear() {
+    from = -1;
+    for (const tab of tabs) tab.classList.remove("movingView", "beforeView", "afterView");
+  }
+  async function reorder(start, end) {
+    clear();
+    if (busy || start === end || end < 0 || end >= tabs.length) return;
+    const active = view();
+    const [moved] = s.Views.splice(start, 1);
+    s.Views.splice(end, 0, moved);
+    if (active) index = s.Views.indexOf(active);
+    await save();
+    $("nav").children[end]?.focus({ preventScroll: true });
+  }
+  tabs.forEach((tab, i) => {
+    tab.draggable = true;
+    tab.title = t("Drag to reorder or use Alt + Left / Right");
+    tab.ondragstart = e => {
+      select("");
+      from = i;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", tab.textContent);
+      tab.classList.add("movingView");
+    };
+    tab.ondragover = e => {
+      if (from < 0 || from === i) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      tab.classList.add(from < i ? "afterView" : "beforeView");
+    };
+    tab.ondragleave = () => tab.classList.remove("beforeView", "afterView");
+    tab.ondrop = e => {
+      if (from < 0) return;
+      e.preventDefault();
+      reorder(from, i);
+    };
+    tab.ondragend = clear;
+    tab.onkeydown = e => {
+      if (!e.altKey || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+      e.preventDefault();
+      reorder(i, i + (e.key === "ArrowLeft" ? -1 : 1));
+    };
+  });
+}
 function render() {
   select("");
   const editable = canEdit(),
@@ -2213,7 +2358,7 @@ function render() {
     if (edit) $(".edit").onclick = toggleGroups;
     else
       dropdown($(".edit"), [
-        ["Edit view", "rename", "view", layoutEditor],
+        ["Edit view", "rename", "view", viewMenu],
         ...(v ? [["Edit groups", "editgroups", "view", toggleGroups]] : []),
       ]);
   }
@@ -2230,6 +2375,8 @@ function render() {
         render();
       }),
   );
+  if (editable && s.Views.length > 1)
+    enableViewOrdering([...$("nav").children].slice(0, s.Views.length));
   const matches = (d) =>
     [d.Name, d.Project, d.URL, d.ExtraURL, d.Host, d.HostIP, d.Description]
       .join(" ")
@@ -2293,7 +2440,7 @@ function render() {
         collection(0, "", 0, d);
       };
     } else setProjectTitle(b, d);
-    enableQuickEdit(b, d);
+    enableQuickEdit(shortcut ? b.parentElement : b, d);
     source(b);
     b.onclick = () => select(selected === b.dataset.id ? "" : b.dataset.id);
   });
@@ -2357,7 +2504,7 @@ function render() {
     if (!search.value || shown.length || el.querySelector("a, .cell"))
       grid.append(el);
   }
-  if (edit && v) {
+  if (editable && v && (edit || !v.Groups.length)) {
     grid.insertAdjacentHTML("beforeend", btn("New group", "outline newgroup"));
     $(".newgroup").onclick = () => group();
   }

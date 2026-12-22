@@ -126,7 +126,7 @@ func (s State) valid() bool {
 		}
 	}
 	for _, v := range s.Views {
-		if !v.Layout.valid() || v.Name == "" || len(v.Groups) == 0 || v.Hidden == nil {
+		if !v.Layout.valid() || v.Name == "" || v.Groups == nil || v.Hidden == nil {
 			return false
 		}
 		seen := map[string]bool{}

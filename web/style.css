@@ -1117,6 +1117,14 @@ html:has(#ember dialog[open]) {
 #ember dialog.serviceEditor {
   width: min(488px, 94vw);
 }
+#ember .collectionDialog[open] ~ .serviceEditor::backdrop {
+  background: #18152624;
+}
+@media (min-width: 1060px) {
+  #ember .collectionDialog[open] ~ .serviceEditor {
+    margin-inline: auto calc(50% + 15px);
+  }
+}
 #ember .serviceEditor .top {
   padding-bottom: 0;
   border: 0;
@@ -1419,30 +1427,47 @@ html:has(#ember dialog[open]) {
   min-height: var(--service-height, 51px);
   min-width: 0;
 }
-#ember dialog.layoutSide {
-  width: min(420px, 96vw);
+#ember .viewLayoutPage .top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
 }
-#ember .layoutSide::backdrop {
-  backdrop-filter: none;
-  background: #17133114;
-}
-#ember .layoutFields {
+#ember .backView {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 15px 12px;
-  margin: 12px 0 20px;
+  place-items: center;
+  padding: 5px;
+  margin-left: -5px;
 }
 #ember .layoutFields label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 39px;
   font-size: 13px;
-  font-weight: 550;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 #ember .layoutFields select {
-  display: block;
-  width: 100%;
-  margin-top: 6px;
-  font-size: 14px;
+  min-width: 0;
+  max-width: 60%;
+  padding: 5px;
+  font-size: 13px;
+  text-align: right;
+  color: var(--fg);
+  border: none;
+  box-shadow: none;
 }
+#ember .layoutFields select:hover { background: var(--soft); }
+#ember .layoutFields.gaps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 4px 16px;
+  padding-top: 12px;
+}
+#ember .gaps label { display: block; border: 0; }
 #ember .layoutFields input[type="range"] {
   display: block;
   padding: 0;
@@ -1456,25 +1481,35 @@ html:has(#ember dialog[open]) {
   font-size: 12px;
   white-space: nowrap;
 }
-#ember .layoutSide details {
-  margin: 18px 0;
-  border-block: 1px solid var(--line);
-  padding: 14px 0;
+#ember .viewLayoutPage details {
+  border-top: 1px solid var(--line);
 }
-#ember .layoutSide summary {
+#ember .viewLayoutPage summary {
   cursor: pointer;
   font-weight: 550;
+  padding: 10px 0;
+  font-size: 13px;
 }
+#ember .viewLayoutPage details select { flex: none; }
+#ember .layoutFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+#ember .layoutFooter button { font-size: 12px; padding: 6px 9px; }
+#ember .viewLayoutPage .viewSummary { margin: 0; border-radius: 10px 10px 0 0; }
 #ember .mini {
   display: grid;
   grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
   gap: var(--gap-y) var(--gap-x);
   background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 12px;
-  margin-bottom: 20px;
-  max-height: 144px;
+  border-radius: 0 0 10px 10px;
+  padding: 0 12px 12px;
+  margin-bottom: 4px;
+  max-height: 110px;
   overflow: auto;
 }
 #ember .mini span {
@@ -1484,9 +1519,6 @@ html:has(#ember dialog[open]) {
 }
 #ember .actual {
   margin-left: auto;
-}
-#ember .layoutSide .row strong {
-  overflow-wrap: anywhere;
 }
 #ember #actions {
   position: relative;
@@ -1611,7 +1643,8 @@ html:has(#ember dialog[open]) {
   display: flex;
   flex-direction: column;
 }
-#ember .settingsDialog svg {
+#ember .settingsDialog svg,
+#ember .viewDialog svg {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
@@ -2088,3 +2121,53 @@ html:has(#ember dialog[open]) {
 @media (max-width: 740px) {
   #ember .settingsNav .backupTab { border-radius: 0; border-top: 0; }
 }
+
+#ember nav button[draggable=true] { cursor: grab; }
+#ember nav .movingView { opacity: .45; }
+#ember nav .beforeView { box-shadow: -2px 0 var(--brand); }
+#ember nav .afterView { box-shadow: 2px 0 var(--brand); }
+#ember dialog.viewDialog { width: min(428px, 94vw); }
+#ember .viewDialog .top { border: 0; padding-bottom: 0; }
+#ember .viewDialog .content { padding-block: 10px; }
+#ember .viewSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 11px 12px;
+  margin-bottom: 4px;
+  background: var(--soft);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+#ember .viewSummary button { padding: 6px 10px; font-size: 13px; }
+#ember .viewDialog .settingsLink, #ember .resetOption {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 4px;
+  border-radius: 0;
+  font-weight: 500;
+  cursor: pointer;
+}
+#ember .viewDialog .settingsLink + .settingsLink,
+#ember .resetOption + .resetOption { border-top: 1px solid var(--line); }
+#ember .viewDialog .settingsLink svg { color: var(--muted); }
+#ember .viewDialog .deleteView, #ember .deleteView svg:first-child { color: #b42330; }
+#ember.dark .viewDialog .deleteView, #ember.dark .deleteView svg:first-child { color: #ff9399; }
+#ember .viewDialog .deleteView:disabled { cursor: default; background: none; }
+#ember .viewDialog .deleteView:disabled,
+#ember .deleteView:disabled svg:first-child { color: var(--muted); }
+#ember .viewDialog small { font-weight: 400; }
+#ember .resetOption input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--violet);
+}
+#ember .resetOption:hover { color: var(--violet); }
+#ember .viewDialog .content > small { background: var(--soft); border-radius: 8px; padding: 10px; }

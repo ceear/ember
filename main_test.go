@@ -36,6 +36,31 @@ func TestStateRules(t *testing.T) {
 		t.Fatal("accepted non-web URL")
 	}
 }
+func TestEmptyView(t *testing.T) {
+	a := Server{db: openDB(":memory:")}
+	defer a.db.Close()
+	s, err := a.load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Views[0].Groups = []Group{}
+	if !s.valid() || !a.store(s) {
+		t.Fatal("cannot save a reset view")
+	}
+	saved, err := a.load()
+	if err != nil || !saved.valid() || len(saved.Views[0].Groups) != 0 {
+		t.Fatal("empty view lost on reload")
+	}
+	saved.Views[0].Groups = nil
+	if saved.valid() {
+		t.Fatal("missing groups array")
+	}
+	saved.Views = []View{}
+	if saved.valid() {
+		t.Fatal("last view removed")
+	}
+}
+
 func TestPersistence(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "state.db")
 	a := Server{db: openDB(file)}
