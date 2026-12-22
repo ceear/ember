@@ -11,7 +11,6 @@ import (
 
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path"
 	"regexp"
@@ -310,20 +309,13 @@ func merge(s *State, h Host, items []Service) {
 			d.Icon, d.NoIcon = old.Icon, old.NoIcon
 			d.ShowHost = old.ShowHost
 			d.ExtraURL = old.ExtraURL
-			if s.placed(old.ID) && d.NoWeb {
-				d.URL = old.URL
-			}
-			if old.KeepPending || s.placed(old.ID) {
+			placed := s.placed(old.ID)
+			if old.KeepPending || placed {
 				d.NoWeb = false
 			}
 			d.applyEdits(old)
-			if d.URL == "" && (!d.DirectIP || s.placed(old.ID)) {
-				// Preserve existing placements and explicit routes. Unplaced legacy
-				// host:port guesses must not bypass the IP-only placement dialog.
-				u, err := url.Parse(old.URL)
-				if err == nil && (u.Port() == "" || hostIP(u.Hostname()) != "" || s.placed(old.ID)) {
-					d.URL = old.URL
-				}
+			if placed && d.URL == "" {
+				d.URL = old.URL
 			}
 			s.Services[i] = d
 			break

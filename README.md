@@ -226,14 +226,26 @@ EMBER_ADDR defaults to :8080.
   from Ember** is available only for manually created services and removes
   their entries and links from all views.
 - Use **+ → Add new service** or **+ → Add new view**. Drag pending items into a group or tap an item
-  and then its destination. Drop onto **Only here** or **Everywhere**
-  to ignore. Restore items from **Collection → Ignored**.
+  and then its destination. Drag a pending or placed service to **Ignore here**
+  to hide it in this view, or **Ignore everywhere** to hide it in all views.
+  Removing existing placements everywhere requires confirmation.
+  Restore items from **Collection → Ignored**.
 - Each manual view has independent groups, service order and exclusions. Edit mode
   supports moving services and reordering groups.
   Auto · Hosts is a computed admin view.
+- **Show host on dashboard** displays the host in small uppercase letters
+  below the service name and above its links.
 - Ember suggests an icon from the service name, preferring Simple Icons
-  and then selfh.st. A manual choice, including **No icon**, survives
+  and then selfh.st. Without a match, the browser tries the service favicon,
+  then the second URL's favicon, then the service initial. Automatic icons
+  follow changes to the name and addresses. A manual choice, including **No icon**, survives
   rescans. Choose **Automatic** to follow the service name again.
+  Click the icon beside the name to search all three catalogs or select
+  **Custom URL**. Opening the picker also checks the primary and optional
+  second address for a favicon. The browser tries `/favicon.ico`,
+  `/icons/favicon.ico`, `/favicon.png`, `/favicon.svg`, `/apple-touch-icon.png`
+  and `/icons/apple-touch-icon.png` in order.
+  Only loadable images appear. Selecting one saves its URL as a manual icon.
 - Search filters the current view. An icon search checks the bundled
   catalog. The server downloads icons on demand from jsDelivr and caches them.
   Catalog sources are Simple Icons 16.0.0, selfh.st/icons and
@@ -511,18 +523,16 @@ Test, save and scan. No Docker daemon TCP listener is required.
   defaults. Ambiguous changes are preserved.
 - For eligible Arcane services without a port, Ember first checks TCP
   ports declared by the installed image on the host or direct container
-  address. A single responding web endpoint becomes an editable suggestion.
-  Missing image permissions or no usable result allow the catalog fallback.
+  address. Missing image permissions or zero responses allow the
+  catalog fallback. Multiple responses require a manual choice.
 - Running containers using host networking without published ports or
-  explicit routes can get a suggested web port. Ember downloads the
+  explicit routes can use catalog web ports. Ember downloads the
   [LinuxServer image catalog](https://api.linuxserver.io/api/v1/images?include_config=true)
   and [Runtipi app store](https://github.com/runtipi/runtipi-appstore)
   in bulk and caches the parsed indexes in memory for 24 hours. Matching
   uses the image repository locally. No container names or addresses are
   sent to the catalogs. Ember checks the internal web port on the private
-  Docker host IP. A response pre-fills **Add link** without saving the URL.
-  Verify the destination before saving, as another app can answer on the
-  same port. If no match responds, the port remains editable and empty.
+  Docker host IP. Another app on the same host may answer on that port.
 - When Docker or Arcane confirms a macvlan or ipvlan network, Ember
   checks internal TCP ports on the container’s private address. If no
   ports are listed, it tries image and catalog suggestions. For Zoraxy it checks
@@ -534,8 +544,10 @@ Test, save and scan. No Docker daemon TCP listener is required.
   search the full list. The toolbar badge counts all pending services
   in this view. Drag or select a pending card to show the floating
   ignore targets. Drag a card into a group or select **Add** in
-  Collection. If a link is missing, confirm the Docker host IP and enter
-  the port, or supply a full URL. Home Assistant often uses HTTP port
+  Collection. A single responding address is used immediately when you add
+  the service. If the address is missing or ambiguous, the service editor
+  opens at the missing field. Enter the port or a full URL and choose
+  **Save and add** to place the service at the selected position. Home Assistant often uses HTTP port
   8123 with host networking, where Docker may report no published ports.
   Explicit links and Traefik routes can use domains. Manually entered
   URLs survive rescans.

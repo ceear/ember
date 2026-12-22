@@ -80,7 +80,7 @@ func TestArcaneImagePorts(t *testing.T) {
 	catalog := &portCatalog{ports: portIndex{"test/app": {8888}}, next: time.Now().Add(time.Hour)}
 	catalogTargets(batches, []*portCatalog{catalog})
 	d := &batches[0].items[0]
-	if calls != 1 || d.URL != "" || d.SuggestedURL != "http://10.1.1.2:1880" || len(d.webTargets) != 0 {
+	if calls != 1 || d.URL != "http://10.1.1.2:1880" || len(d.webTargets) != 0 {
 		t.Fatal(calls, d)
 	}
 	checkImagePorts(h, batches, func(context.Context, string) string { return "" })

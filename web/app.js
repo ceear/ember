@@ -79,6 +79,9 @@ const de = {
   "Add service": "Dienst anlegen",
   "Edit service": "Dienst bearbeiten",
   Description: "Beschreibung",
+  "Add description": "Beschreibung hinzufügen",
+  "Enter a port or a full URL.": "Port oder vollständige URL eingeben.",
+  "Use icon": "Icon übernehmen",
   Delete: "Löschen",
   "Delete from Ember": "Aus Ember löschen",
   "Delete service from Ember?": "Dienst aus Ember löschen?",
@@ -128,15 +131,7 @@ const de = {
   "No Docker hosts configured": "Keine Docker-Hosts konfiguriert",
 
   Port: "Port",
-  Protocol: "Protokoll",
-  "Container IP": "Container-IP",
   "Docker host IP": "Docker-Host-IP",
-  "Full URL": "Vollständige URL",
-  "IP and port": "IP und Port",
-  "Suggested port · Web check passed": "Portvorschlag · Web-Check erfolgreich",
-  "Enter a valid host IP and port.": "Gültige Host-IP und Port eingeben.",
-  "No host IP found. Enter an IP or URL.": "Keine Host-IP gefunden. IP oder URL eingeben.",
-  "Add link": "Link ergänzen",
   "Open Collection": "Sammlung öffnen",
   "Clear project filter": "Projektfilter entfernen",
   "Save and add": "Speichern und hinzufügen",
@@ -212,7 +207,7 @@ function validURL(raw) {
 }
 const image = (icon) =>
   validURL(icon)
-    ? '<img alt="" referrerpolicy="no-referrer" src="' + esc(icon) + '">'
+    ? '<img alt="" draggable="false" referrerpolicy="no-referrer" src="' + esc(icon) + '">'
     : window.demo
       ? window.demo.image(icon)
       : '<img alt="" class="' +
@@ -223,9 +218,11 @@ const image = (icon) =>
 function item(d, { collection = false, showHost = false, linked = false } = {}) {
   const icon = d.NoIcon ? "" : d.Icon || suggestIcon(d.Name);
   const detail = d.URL.replace(/^https?:\/\//, "") || d.HostIP || (collection ? "" : d.Host);
+  const host = showHost && d.Host ? esc(d.Host) : "";
   const primary = esc(d.Name) +
-    (showHost && d.Host ? " (" + esc(d.Host) + ")" : "") +
+    (collection && host ? " (" + host + ")" : "") +
     (d.Missing ? " · " + t("Missing") : "") +
+    (!collection && host ? '<small class="serviceHost">' + host + "</small>" : "") +
     (detail ? "<small>" + esc(detail) + "</small>" : "");
   const extra = d.ExtraURL
     ? "<small>" + esc(d.ExtraURL.replace(/^https?:\/\//, "")) + "</small>"
@@ -1236,7 +1233,7 @@ function imageDetails(image) {
     (image.Version ? '<b title="' + esc(image.Version) + '">' + esc(image.Version) + "</b>" : "") +
     links + "</dd></div>";
 }
-function serviceOrigin(d) {
+function sourceName(d) {
   const connection = d.Source?.split("/")[0];
   let source = t("Manual");
   if (connection) {
@@ -1246,8 +1243,11 @@ function serviceOrigin(d) {
     source = name && name.toLowerCase() !== type.toLowerCase()
       ? type + " · " + name : type;
   }
-  const details = [["Source", source]];
-  if (connection) {
+  return source;
+}
+function serviceOrigin(d) {
+  const details = [["Source", sourceName(d)]];
+  if (d.Source) {
     details.push(
       ["Hostname", d.Hostname || d.Host],
       ["Host IP", d.DirectIP ? d.DockerHostIP : d.HostIP],
@@ -1258,66 +1258,58 @@ function serviceOrigin(d) {
     "<div><dt>" + t(key) + "</dt><dd>" + esc(value || "—") + "</dd></div>"
   ).join("") + imageDetails(d.Image) + "</dl>";
 }
+function editorOrigin(d) {
+  const summary = [sourceName(d), d.Hostname || d.Host,
+    d.DirectIP ? d.DockerHostIP : d.HostIP, d.Project].filter(Boolean).join(" · ");
+  return '<details class="originDetails"><summary title="' + esc(summary) + '">' +
+    esc(summary) + "</summary>" + serviceOrigin(d) + "</details>";
+}
+function serviceLink(address, port) {
+  const parts = splitServiceURL(normalizeAddress(address));
+  const number = parts.port || port;
+  if (!parts.address || !number) return parts.address;
+  if (!/^\d+$/.test(number) || +number < 1 || +number > 65535) return "";
+  return parts.address.replace(/^(https?:\/\/[^/?#]+)/i, "$1:" + Number(number));
+}
 function service(
   d = { ID: uid(), Icon: "", Name: "", Host: "", URL: "", Description: "" },
+  { place, back, adding = false } = {},
 ) {
   const { address, port } = splitServiceURL(d.URL || d.SuggestedURL || d.HostIP || "");
-  let automatic = !d.Icon && !d.NoIcon;
-  let icon = automatic ? suggestIcon(d.Name) : d.Icon;
+  const placed = view() && includes(view(), d.ID);
+  const picker = iconPicker(d, adding);
   modal(
-    d.Name ? "Edit service" : "Add service",
-    '<div class="fields">' +
-      input("Name", d.Name, "text", true) +
-      '<div class="serviceAddress">' +
-      input("URL", address, "text", !d.Source || !!d.URL, "URL / IP") +
+    adding || !d.Name ? "Add service" : "Edit service",
+    '<div class="fields serviceFields"><div class="serviceName">' +
+      '<button class="preview" type="button" popovertarget="chooseIcon" aria-label="' +
+      t("Choose icon") + '"></button>' + picker.html + input("Name", d.Name, "text", true) +
+      "</div>" +
+      input("URL", address, "text", adding || !d.Source || !!d.URL, "URL / IP") +
       input("Port", port, "number") +
-      "</div>" +
-      (d.Source && !address
-        ? "<small>" + t("No host IP found. Enter an IP or URL.") + "</small>"
-        : "") +
+      (adding ? "<small>" + t("Enter a port or a full URL.") + "</small>" : "") +
       input("ExtraURL", d.ExtraURL || "", "url", false, "URL") +
-      (d.Name ? serviceOrigin(d) : "") +
       (d.Source ? "" : input("Host", d.Host)) +
-      '<label class="showHost"><input type="checkbox" name="ShowHost"' +
-      (d.ShowHost ? " checked" : "") + ">" +
-      t("Show host on dashboard") + "</label>" +
-      input("Description", d.Description) +
-      '</div><div class="picker box"><div class="row"><strong>' +
-      t("Choose icon") +
-      '</strong><div class="preview"></div></div><div class="switcher">' +
-      ["Simple Icons", "selfh.st", "MDI", "Custom URL"]
-        .map((x) => btn(x))
-        .join("") +
-      '</div><div class="fields lookup">' +
-      input("Search icons") +
-      '</div><div class="fields custom">' +
-      input("Icon URL", validURL(icon) ? icon : "") +
-      "<small>" +
-      t("Your browser loads this image directly.") +
-      '</small></div><div class="icons"></div>' +
-      btn("Automatic", "autoIcon") +
-      btn("No icon", "clear") +
-      "</div>" +
-      (view() && includes(view(), d.ID) ? btn("Remove from view", "unplace outline") : "") +
-      (d.Name && !d.Source ? btn("Delete from Ember", "delete") : ""),
+      (d.Description ? "" : btn("Add description", "addDescription")) +
+      '<div class="description"' + (d.Description ? "" : " hidden") + ">" +
+      input("Description", d.Description) + "</div>" +
+      '<label class="showHost">' + t("Show host on dashboard") +
+      '<input type="checkbox" role="switch" name="ShowHost"' +
+      (d.ShowHost ? " checked" : "") + "></label>" +
+      (d.Source ? editorOrigin(d) : "") + "</div>",
     (data) => {
-      const keepLink = d.Source && data.URL === address && data.Port === port;
-      const parts = splitServiceURL(normalizeAddress(data.URL));
-      const number = parts.port || data.Port;
-      data.URL = parts.address;
-      if (number) {
-        if (+number < 1 || +number > 65535) {
-          message(t("Please check this field."));
-          return;
-        }
-        data.URL = data.URL.replace(/^(https?:\/\/[^/?#]+)/i, "$1:" + Number(number));
+      const keepLink = !adding && d.Source && data.URL === address && data.Port === port;
+      if (adding && !data.Port && validHostIP(data.URL)) {
+        form.elements.Port.focus();
+        message(t("Enter a port or a full URL."));
+        return;
       }
-      if (keepLink) data.URL = d.URL;
-      else if (!data.URL || !validURL(data.URL)) {
+      data.URL = keepLink ? d.URL : serviceLink(data.URL, data.Port);
+      if (!keepLink && !validURL(data.URL)) {
         form.elements.URL.focus();
         message(t("Please check this field."));
         return;
       }
+      const { automatic, icon } = picker;
       if (
         icon &&
         !validURL(icon) &&
@@ -1343,9 +1335,25 @@ function service(
       }
       d.Icon = automatic ? "" : icon;
       d.NoIcon = !automatic && !icon;
-      save();
+      if (place) place();
+      else save();
     },
   );
+  dialog.classList.add("serviceEditor");
+  dialog.scrollTop = 0;
+  const bottom = form.querySelector(".bottom");
+  if (back) bottom.querySelector("button").onclick = back;
+  if (adding) bottom.querySelector(".action").textContent = t("Save and add");
+  bottom.insertAdjacentHTML("afterbegin", '<div class="serviceActions">' +
+    (placed ? btn("Remove from view", "unplace") : "") +
+    (d.Name && !d.Source ? btn("Delete from Ember", "delete") : "") + "</div>");
+  const addDescription = form.querySelector(".addDescription");
+  if (addDescription) addDescription.onclick = () => {
+    addDescription.hidden = true;
+    $(".description").hidden = false;
+    form.elements.Description.focus();
+  };
+  picker.mount();
   const urlField = form.elements.URL, portField = form.elements.Port;
   portField.min = 1;
   portField.max = 65535;
@@ -1373,197 +1381,231 @@ function service(
         save();
       }
     };
-  const field = form.elements["Search icons"],
-    custom = form.elements["Icon URL"],
-    box = $(".icons"),
-    preview = $(".preview");
-  const providers = ["simple", "selfhst", "mdi", "url"];
-  let provider = validURL(icon) ? "url" : icon.split("/")[0] || "simple";
-  const switches = [...form.querySelectorAll(".switcher button")];
-  function mark() {
-    for (const [selector, active] of [[".autoIcon", automatic], [".clear", !automatic && !icon]]) {
-      const button = form.querySelector(selector);
-      button.classList.toggle("picked", active);
-      button.setAttribute("aria-pressed", String(active));
+  (adding ? address && !port ? portField : urlField : form.elements.Name).focus();
+}
+// Share lookups between cards, the editor and its picker. Only the browser
+// loads these images. Automatic choices never become manual icon overrides.
+const faviconCache = new Map();
+function faviconOrigins(urls) {
+  return [...new Set(urls.filter(validURL).map(url => new URL(url).origin))];
+}
+function faviconAt(origin) {
+  const cached = faviconCache.get(origin);
+  if (cached && cached.until > Date.now()) return cached.result;
+  const result = new Promise(resolve => {
+    const img = new Image();
+    img.referrerPolicy = "no-referrer";
+    const paths = [
+      "/favicon.ico", "/icons/favicon.ico", "/favicon.png",
+      "/favicon.svg", "/apple-touch-icon.png", "/icons/apple-touch-icon.png",
+    ];
+    function next() {
+      if (paths.length) img.src = origin + paths.shift();
+      else resolve("");
     }
-    preview.innerHTML = icon
-      ? image(icon) +
-        "<small>" +
-        esc(validURL(icon) ? t("Custom URL") : icon.replace("mdi/", "mdi:")) +
-        "</small>"
-      : "";
-    const img = preview.querySelector("img");
-    if (img)
-      img.onerror = () => {
-        preview.textContent = t("Image unavailable");
-      };
-    box.querySelectorAll("button").forEach((b) => {
-      b.classList.toggle("picked", b.dataset.icon === icon);
-      b.setAttribute("aria-pressed", String(b.dataset.icon === icon));
-    });
-  }
-  async function draw() {
-    const isURL = provider === "url";
-    switches.forEach((b, j) =>
-      b.classList.toggle("picked", providers[j] === provider),
-    );
-    $(".lookup").hidden = box.hidden = isURL;
-    $(".custom").hidden = !isURL;
-    mark();
-    if (isURL) return;
-    const catalog = await catalogReady;
-    if (!catalog) {
-      box.textContent = t("Connection failed");
+    img.onload = () => resolve(img.src);
+    img.onerror = next;
+    next();
+  });
+  faviconCache.set(origin, { result, until: Date.now() + 60000 });
+  return result;
+}
+async function automaticFavicon(urls, show) {
+  for (const origin of faviconOrigins(urls)) {
+    const src = await faviconAt(origin);
+    if (src) {
+      show(src);
       return;
     }
-    if (!box.isConnected) return;
-    const term = field.value
-      .trim()
-      .toLowerCase()
-      .replace(/^mdi[:/]/, "")
-      .replace(/[ -]/g, "");
-    const options = catalog
-      .filter(
-        (x) =>
-          x.startsWith(provider + "/") &&
-          x.split("/")[1].toLowerCase().replaceAll("-", "").includes(term),
-      )
-      .sort((a, b) => Number(b === icon) - Number(a === icon) || a.length - b.length)
-      .slice(0, term ? 40 : 10);
-    box.innerHTML =
-      options
-        .map(
-          (x) =>
-            '<button type="button" data-icon="' +
-            esc(x) +
-            '">' +
-            image(x) +
-            esc(x.split("/")[1]) +
-            "</button>",
-        )
-        .join("") || t("No results");
-    box.scrollTop = 0;
-    mark();
   }
-  box.onclick = (e) => {
-    const b = e.target.closest("[data-icon]");
-    if (b) {
-      automatic = false;
-      icon = b.dataset.icon;
-      custom.value = "";
-      mark();
-    }
-  };
-  switches.forEach(
-    (b, j) =>
-      (b.onclick = () => {
-        provider = providers[j];
-        draw();
-      }),
-  );
-  custom.oninput = () => {
-    automatic = false;
-    icon = custom.value.trim();
-    if (validURL(icon) || !icon) mark();
-    else preview.textContent = t("Image unavailable");
-  };
-  $(".clear").onclick = () => {
-    automatic = false;
-    icon = custom.value = "";
-    mark();
-  };
-  function suggest() {
-    if (!automatic) return;
-    icon = suggestIcon(form.elements.Name.value);
-    provider = icon.split("/")[0] || "simple";
-    draw();
-  }
-  form.elements.Name.oninput = suggest;
-  $(".autoIcon").onclick = () => {
-    automatic = true;
-    field.value = custom.value = "";
-    suggest();
-  };
-  field.onkeydown = (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      box.querySelector("button")?.click();
-    }
-  };
-  field.oninput = () => {
-    if (/^mdi[:/]/i.test(field.value)) provider = "mdi";
-    draw();
-  };
-  draw();
 }
-function addURL(d, place, back) {
-  const suggestion = splitServiceURL(d.SuggestedURL || "");
-  modal(
-    "Add link",
-    '<div class="fields"><strong>' +
-      esc(d.Name) +
-      " · " +
-      esc(d.Host) +
-      '</strong><div class="switcher">' +
-      btn("IP and port", "byPort picked") +
-      btn("Full URL", "byURL") +
-      '</div><div class="portFields">' +
-      selectField("Protocol", "Protocol", ["HTTP", "HTTPS"], suggestion.address.startsWith("https://") ? 1 : 0) +
-      input("Docker host IP", d.HostIP || "", "text", true, d.DirectIP ? "Container IP" : "Docker host IP") +
-      input("Port", suggestion.port, "number", true) +
-      '</div><div class="urlFields" hidden>' +
-      input("URL", "", "url", true) +
-      '</div><small class="suggestionHint">' + t("Suggested port · Web check passed") +
-      '</small><small class="linkPreview"></small></div>',
-    () => {
-      const link = readLink();
-      if (!validURL(link)) {
-        message(t("Enter a valid host IP and port."));
+function fillServiceIcon(card, d) {
+  const initial = card.querySelector(".mark");
+  if (!initial || d.NoIcon || d.Icon) return;
+  automaticFavicon([d.URL, d.ExtraURL], src => {
+    if (!initial.isConnected) return;
+    initial.outerHTML = image(src);
+  });
+}
+function loadFavicons(row, urls, choose, selected, update) {
+  row.replaceChildren();
+  for (const origin of faviconOrigins(urls)) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.hidden = true;
+    button.title = origin;
+    row.append(button);
+    faviconAt(origin).then(src => {
+      if (!row.contains(button)) return;
+      if (!src) {
+        button.remove();
+        update();
         return;
       }
-      d.URL = link;
-      delete d.SuggestedURL;
-      if (place) place();
-      else save();
-    },
-  );
-  const f = form.elements,
-    port = f.Port,
-    ip = f["Docker host IP"];
-  port.min = 1;
-  port.max = 65535;
-  function readLink() {
-    if (!f.URL.disabled) return f.URL.value.trim();
-    if (!validHostIP(ip.value) || !port.value || !port.validity.valid)
-      return "";
-    const addr = ip.value.trim();
-    return (
-      (f.Protocol.value === "1" ? "https://" : "http://") +
-      (addr.includes(":") ? "[" + addr + "]" : addr) +
-      ":" +
-      port.valueAsNumber
-    );
+      button.innerHTML = image(src) + "Favicon · " + esc(new URL(origin).host);
+      button.hidden = false;
+      button.setAttribute("aria-pressed", String(selected === src));
+      button.onclick = () => choose(src);
+      update();
+    });
   }
-  function preview() {
-    $(".suggestionHint").hidden = !suggestion.port || !f.URL.disabled || readLink() !== d.SuggestedURL;
-    $(".linkPreview").textContent = readLink();
+}
+function iconPicker(d, adding) {
+  let automatic = !d.Icon && !d.NoIcon;
+  let icon = automatic ? suggestIcon(d.Name) : d.Icon || "";
+  const html = '<div id="chooseIcon" class="picker" popover="auto" role="group" aria-label="' +
+    t("Choose icon") + '"><div class="lookup">' + input("Search icons", "", "search") +
+    '<div class="favicons"></div><div class="icons"></div></div>' +
+    '<div class="custom" hidden>' + input("Icon URL", "", "url") +
+    '<small>' + t("Your browser loads this image directly.") + '</small>' +
+    btn("Use icon", "useIcon") + "</div>" +
+    '<div class="iconOptions">' + btn("Automatic", "autoIcon") +
+    btn("No icon", "clear") + btn("Custom URL", "customIcon") + "</div></div>";
+  function mount() {
+    const f = form.elements, preview = $(".preview"), picker = $("#chooseIcon"),
+      field = f["Search icons"], custom = f["Icon URL"], box = $(".icons"),
+      lookup = $(".lookup"), customPane = $(".custom"), toggle = $(".customIcon");
+    function addresses() {
+      // An unresolved IP alone would show the host's default site.
+      const unresolved = (adding || !d.URL) && !f.Port.value && validHostIP(f.URL.value);
+      return [unresolved ? "" : serviceLink(f.URL.value, f.Port.value), f.ExtraURL.value.trim()];
+    }
+    // Only count images still in this result set, even after rapid typing.
+    function trackImages(container, waiting) {
+      function update() {
+        const busy = waiting() || [...container.querySelectorAll("img")].some(img => !img.complete);
+        container.setAttribute("aria-busy", String(busy));
+      }
+      container.addEventListener("load", update, true);
+      container.addEventListener("error", update, true);
+      return update;
+    }
+    const updateSearch = trackImages(lookup, () => !!lookup.querySelector(".favicons button[hidden]"));
+    let revision = 0, findingPreview = false;
+    const updatePreview = trackImages(preview, () => findingPreview);
+    function mark() {
+      findingPreview = automatic && !icon;
+      const current = ++revision;
+      const label = validURL(icon) ? t("Custom URL") : icon || t("No icon");
+      preview.title = t("Choose icon") + " · " + (automatic ? t("Automatic") + " · " : "") + label;
+      const initial = () => { preview.textContent = f.Name.value.trim().slice(0, 1).toUpperCase() || "+"; };
+      if (icon) {
+        preview.innerHTML = image(icon);
+        const img = preview.querySelector("img");
+        if (img) img.onerror = () => { if (preview.contains(img)) initial(); };
+        else initial();
+      } else {
+        initial();
+        if (automatic) automaticFavicon(addresses(), src => {
+          if (current !== revision || !preview.isConnected) return;
+          preview.innerHTML = image(src);
+          preview.title = t("Choose icon") + " · " + t("Automatic") + " · Favicon";
+        }).finally(() => {
+          if (current !== revision) return;
+          findingPreview = false;
+          updatePreview();
+        });
+      }
+      updatePreview();
+      picker.querySelector(".autoIcon").setAttribute("aria-pressed", String(automatic));
+      picker.querySelector(".clear").setAttribute("aria-pressed", String(!automatic && !icon));
+    }
+    function choose(value, auto = false) {
+      automatic = auto;
+      icon = value;
+      mark();
+      picker.hidePopover();
+      preview.focus();
+    }
+    async function draw() {
+      lookup.setAttribute("aria-busy", "true");
+      const catalog = await catalogReady;
+      if (!picker.matches(":popover-open")) return;
+      if (!catalog) {
+        box.textContent = t("Connection failed");
+        updateSearch();
+        return;
+      }
+      const mdi = /^mdi[:/]/i.test(field.value.trim());
+      const term = iconKey(field.value.trim().replace(/^mdi[:/]/i, ""));
+      const rank = { simple: 0, selfhst: 1, mdi: 2 };
+      const matches = [];
+      for (const path of catalog) {
+        const [provider, name] = path.split("/");
+        if (mdi && provider !== "mdi") continue;
+        const key = iconKey(name);
+        if (!key.includes(term)) continue;
+        const score = !term && path === icon ? -1 : (key === term ? 0 : key.startsWith(term) ? 3 : 6) + rank[provider];
+        matches.push({ path, score });
+      }
+      matches.sort((a, b) => a.score - b.score || a.path.length - b.path.length);
+      box.innerHTML = matches.slice(0, term ? 48 : 16).map(({ path }) =>
+        '<button type="button" data-icon="' + esc(path) + '" title="' + esc(path) +
+        '" aria-label="' + esc(path) + '" aria-pressed="' + (path === icon && !automatic) + '">' +
+        image(path) + "</button>").join("") || t("No results");
+      box.scrollTop = 0;
+      updateSearch();
+    }
+    function mode(url) {
+      lookup.hidden = url;
+      customPane.hidden = !url;
+      custom.disabled = !url;
+      toggle.setAttribute("aria-pressed", String(url));
+      if (picker.matches(":popover-open")) (url ? custom : field).focus();
+    }
+    picker.onbeforetoggle = event => {
+      if (event.newState === "closed") {
+        custom.disabled = true;
+        return;
+      }
+      field.value = "";
+      custom.value = validURL(icon) ? icon : "";
+      mode(false);
+    };
+    picker.ontoggle = () => {
+      if (!picker.matches(":popover-open")) return;
+      field.focus();
+      const rect = preview.getBoundingClientRect();
+      picker.style.left = Math.max(8, Math.min(rect.left, innerWidth - picker.offsetWidth - 8)) + "px";
+      const height = Math.min(330, innerHeight * 0.94);
+      picker.style.top = Math.max(8, Math.min(rect.bottom + 6, innerHeight - height - 8)) + "px";
+      loadFavicons(picker.querySelector(".favicons"), addresses(), choose, icon, updateSearch);
+      draw();
+    };
+    custom.disabled = true;
+    toggle.onclick = () => mode(customPane.hidden);
+    picker.querySelector(".useIcon").onclick = () => {
+      if (validURL(custom.value)) choose(custom.value.trim());
+      else {
+        custom.setCustomValidity(t("Use an HTTP or HTTPS image URL without credentials."));
+        custom.reportValidity();
+        custom.setCustomValidity("");
+      }
+    };
+    custom.required = true;
+    box.onclick = e => {
+      const button = e.target.closest("[data-icon]");
+      if (button) choose(button.dataset.icon);
+    };
+    picker.querySelector(".autoIcon").onclick = () => choose(suggestIcon(f.Name.value), true);
+    picker.querySelector(".clear").onclick = () => choose("");
+    picker.onkeydown = e => {
+      if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
+      e.preventDefault();
+      (customPane.hidden ? box.querySelector("button") : picker.querySelector(".useIcon"))?.click();
+    };
+    field.oninput = draw;
+    for (const input of [f.URL, f.Port, f.ExtraURL]) {
+      input.addEventListener("change", () => { if (automatic && !icon) mark(); });
+    }
+    f.Name.oninput = () => {
+      if (!automatic && icon) return;
+      if (automatic) icon = suggestIcon(f.Name.value);
+      mark();
+    };
+    mark();
   }
-  function mode(full) {
-    $(".portFields").hidden = full;
-    $(".urlFields").hidden = !full;
-    $(".byPort").classList.toggle("picked", !full);
-    $(".byURL").classList.toggle("picked", full);
-    for (const field of [ip, port, f.Protocol]) field.disabled = full;
-    f.URL.disabled = !full;
-    preview();
-    (full ? f.URL : ip.value ? port : ip).focus();
-  }
-  for (const field of [ip, port, f.Protocol, f.URL]) field.oninput = preview;
-  $(".byPort").onclick = () => mode(false);
-  $(".byURL").onclick = () => mode(true);
-  if (place) $(".bottom .action").textContent = t("Save and add");
-  $(".bottom button").onclick = back || (() => dialog.close());
-  mode(false);
+  return { html, mount, get icon() { return icon; }, get automatic() { return automatic; } };
 }
 const cross = '<path d="M6 6l12 12M18 6L6 18"/>';
 const circled = '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6m0-6l-6 6"/>';
@@ -1586,7 +1628,7 @@ function collectionActions(d) {
         view().Groups.map((g, i) =>
           '<option value="' + i + '">' + esc(g.Name) + "</option>",
         ).join("") + "</select></span>"
-      : button("Add", "addURL", plus))
+      : button("Add", "addService", plus))
   );
 }
 function projectHue(project) {
@@ -1785,6 +1827,7 @@ function collection(filter = 0, query = "", scroll = 0, projectScope = null) {
   dialog.scrollTop = scroll;
   rows.forEach((el, j) => {
     const d = entries[j];
+    fillServiceIcon(el, d);
     const back = () => collection(filter, field.value, dialog.scrollTop, projectScope);
     for (const [selector, global] of [[".ignoreHere", false], [".ignoreAll", true]]) {
       const button = el.querySelector(selector);
@@ -1803,8 +1846,8 @@ function collection(filter = 0, query = "", scroll = 0, projectScope = null) {
       await save(true);
       if (dialog.open) back();
     };
-    const add = el.querySelector(".addURL");
-    if (add) add.onclick = () => addURL(d, null, back);
+    const add = el.querySelector(".addService");
+    if (add) add.onclick = () => service(d, { adding: true, back });
     const place = el.querySelector(".place");
     if (place) place.onchange = () => {
       const g = view().Groups[Number(place.value)];
@@ -1891,7 +1934,7 @@ function select(id) {
   $("main section.over")?.classList.remove("over");
   selected = id;
   const targets = $(".targets");
-  targets.hidden = !id || !pending(find(id));
+  targets.hidden = !id;
   targets.querySelectorAll(".over").forEach((el) => el.classList.remove("over"));
   root.classList.toggle("choosing", !!id);
   document
@@ -1977,7 +2020,7 @@ function move(g, k, id = selected, back) {
   const d = find(id);
   if (!d.URL) {
     select("");
-    addURL(d, () => move(g, k, id), back);
+    service(d, { adding: true, place: () => move(g, k, id), back });
     return;
   }
   const origin = view().Groups.find((group) => group.Items.includes(id));
@@ -2223,7 +2266,7 @@ function render() {
     shown.map((d) => pendingCard(d, grouped.has(d))).join("") +
     "</div>";
   const targets = $(".targets");
-  targets.innerHTML = shown.length ? [cross, circled].map((shape, i) =>
+  targets.innerHTML = editable && v ? [cross, circled].map((shape, i) =>
     '<button type="button"><svg viewBox="0 0 24 24" aria-hidden="true">' +
     shape + "</svg>" + t(i ? "Ignore everywhere" : "Ignore here") + "</button>"
   ).join("") : "";
@@ -2240,6 +2283,7 @@ function render() {
 
   tray.querySelectorAll("[data-id]").forEach((b) => {
     const d = find(b.dataset.id);
+    fillServiceIcon(b, d);
     const shortcut = b.parentElement.matches(".pendingProject")
       ? b.parentElement.querySelector(".projectShortcut")
       : null;
@@ -2290,6 +2334,7 @@ function render() {
       b.dataset.pos = k;
       if (linked) b.classList.add("dualLink");
       b.innerHTML = item(d, { linked, showHost: d.ShowHost });
+      fillServiceIcon(b, d);
       b.title = d.Description || d.URL;
       setProjectTitle(b, d);
       if (editable) enableQuickEdit(b, d);

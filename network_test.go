@@ -28,7 +28,7 @@ func TestArcaneDirectNetwork(t *testing.T) {
 	}
 	checkWebServices(batches, func(_ context.Context, addr string) string { return "http://" + addr })
 	d := batches[0].items[0]
-	if d.DockerHostIP != "10.1.1.2" || d.Hostname != "nas.local" || !d.DirectIP || d.SuggestedURL != "http://10.1.1.20:8000" || d.URL != "" {
+	if d.DockerHostIP != "10.1.1.2" || d.Hostname != "nas.local" || !d.DirectIP || d.URL != "http://10.1.1.20:8000" {
 		t.Fatal(d)
 	}
 	old := d

@@ -50,3 +50,46 @@ func TestWebDiscovery(t *testing.T) {
 		t.Fatal("failed to recover")
 	}
 }
+
+func TestAmbiguousWebLinks(t *testing.T) {
+	const first = "http://10.0.0.1:8080"
+	for _, d := range []Service{{}, {DirectIP: true}, {catalogImage: "test/app"}} {
+		d.Source = "lab/app"
+		d.URL = first
+		s := State{Services: []Service{d}}
+		d.webTargets = []string{"10.0.0.1:8080", "10.0.0.1:9001"}
+		items := []Service{d}
+		checkWebServices([]inventory{{items: items}}, func(_ context.Context, addr string) string {
+			return "http://" + addr
+		})
+		merge(&s, Host{Name: "lab"}, items)
+		if got := s.Services[0]; got.URL != "" || got.NoWeb {
+			t.Fatalf("ambiguous service should require a link: %+v", got)
+		}
+	}
+}
+
+func TestUniqueWebLink(t *testing.T) {
+	targets := []string{"one", "two", "three"}
+	link, unmatched := uniqueWebLink(t.Context(), targets, func(_ context.Context, addr string) string {
+		if addr == "one" {
+			return ""
+		}
+		return "https://10.0.0.1:8443"
+	})
+	if link != "https://10.0.0.1:8443" || unmatched {
+		t.Fatal(link, unmatched)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	link, unmatched = uniqueWebLink(ctx, targets, func(_ context.Context, addr string) string {
+		if addr == "two" {
+			cancel()
+			return ""
+		}
+		return "https://10.0.0.1:8443"
+	})
+	if link != "" || unmatched {
+		t.Fatal("incomplete check must not select or hide a service")
+	}
+}

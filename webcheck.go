@@ -53,44 +53,30 @@ func checkWebServices(batches []inventory, probe func(context.Context, string) s
 			slots <- struct{}{}
 			wg.Go(func() {
 				defer func() { <-slots }()
-				if d.catalogImage != "" || d.DirectIP {
-					d.SuggestedURL = ""
-					for _, addr := range d.webTargets {
-						if link := probe(ctx, addr); link != "" {
-							if d.SuggestedURL != "" {
-								d.SuggestedURL = ""
-								break
-							}
-							d.SuggestedURL = link
-							if !d.DirectIP {
-								break
-							}
-						}
-					}
-					return
-				}
-				var links []string
-				for _, addr := range d.webTargets {
-					if link := probe(ctx, addr); link != "" {
-						links = append(links, link)
-					}
-				}
-				d.NoWeb = len(links) == 0
-				if len(links) == 1 {
-					d.URL = links[0]
-				}
-				if len(links) > 1 {
-					// Prefer a known web mapping if it responded.
-					preferred := d.URL
-					d.URL = ""
-					for _, link := range links {
-						if link == preferred {
-							d.URL = link
-						}
-					}
-				}
+				link, unmatched := uniqueWebLink(ctx, d.webTargets, probe)
+				d.URL = link
+				d.NoWeb = unmatched && d.catalogImage == "" && !d.DirectIP
 			})
 		}
 	}
 	wg.Wait()
+}
+
+// Only a completed check with zero responses permits a catalog fallback
+// or filtering a published service as non-web.
+func uniqueWebLink(ctx context.Context, targets []string, probe func(context.Context, string) string) (link string, unmatched bool) {
+	for _, addr := range targets {
+		next := probe(ctx, addr)
+		if ctx.Err() != nil {
+			return "", false
+		}
+		if next == "" {
+			continue
+		}
+		if link != "" && link != next {
+			return "", false
+		}
+		link = next
+	}
+	return link, link == ""
 }

@@ -115,18 +115,15 @@ func checkImagePorts(h Host, batches []inventory, probe func(context.Context, st
 			defer func() { <-slots }()
 			ports := arcaneImagePorts(ctx, h, path)
 			for _, d := range items {
-				var match string
+				var targets []string
 				for _, port := range ports {
-					if link := probe(ctx, net.JoinHostPort(d.HostIP, strconv.Itoa(port))); link != "" {
-						if match != "" {
-							match = ""
-							break
-						}
-						match = link
-					}
+					targets = append(targets, net.JoinHostPort(d.HostIP, strconv.Itoa(port)))
 				}
-				if ctx.Err() == nil {
-					d.SuggestedURL = match
+				link, unmatched := uniqueWebLink(ctx, targets, probe)
+				d.URL = link
+				if link == "" && !unmatched {
+					// A catalog entry cannot resolve ambiguous image ports.
+					d.catalogImage = ""
 				}
 			}
 		})

@@ -195,18 +195,6 @@
   margin-top: 4px;
   width: 100%;
 }
-#ember .icons {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin: 10px 0;
-}
-#ember .icons button {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  font-size: 11px;
-}
 @container (max-width:735px) {
   #ember main {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -646,7 +634,7 @@
 #ember .tray {
   border: 1px solid color-mix(in srgb, var(--brand) 32%, var(--line));
   border-radius: 16px;
-  background: linear-gradient(115deg, var(--tint), var(--panel));
+  background: color-mix(in srgb, var(--violet) 6%, var(--bg));
   padding: 12px 18px;
   margin: -8px 0 28px;
 }
@@ -881,8 +869,7 @@ html:has(#ember dialog[open]) {
 #ember a:hover {
   color: var(--violet);
 }
-#ember .svc img,
-#ember .icons img {
+#ember .svc img {
   width: 26px;
   height: 26px;
 }
@@ -899,6 +886,14 @@ html:has(#ember dialog[open]) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+#ember main .svc small.serviceHost {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 #ember nav button:last-child {
   margin-left: 0;
@@ -997,19 +992,11 @@ html:has(#ember dialog[open]) {
   padding: 0;
   opacity: 0;
 }
-#ember .icons button {
-  overflow-wrap: anywhere;
-  max-width: 95px;
-}
 #ember .svc {
   overflow: hidden;
 }
 #ember h3 {
   overflow-wrap: anywhere;
-}
-#ember .icons {
-  max-height: 220px;
-  overflow: auto;
 }
 #ember .mark {
   display: grid;
@@ -1127,43 +1114,247 @@ html:has(#ember dialog[open]) {
 #ember dialog :is(.delete, .removeHost):hover {
   background: #e5485017;
 }
-#ember .preview {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+#ember dialog.serviceEditor {
+  width: min(488px, 94vw);
+}
+#ember .serviceEditor .top {
+  padding-bottom: 0;
+  border: 0;
+}
+#ember .serviceEditor .content {
+  padding-top: 12px;
+}
+#ember .serviceFields {
+  --label-width: clamp(98px, 26vw, 118px);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+#ember .serviceFields label {
   min-width: 0;
-  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
 }
-#ember .preview img {
-  width: 26px;
-  height: 26px;
-  object-fit: contain;
+#ember .serviceFields input {
+  color: var(--fg);
+  box-shadow: none;
+  padding: 7px 10px;
 }
-#ember .preview small {
-  max-width: 140px;
+#ember .serviceName,
+#ember .serviceFields > label:not(.showHost),
+#ember .description label {
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+}
+#ember .serviceName {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding-bottom: 8px;
+}
+#ember .serviceFields :is(.serviceName, .description) > label,
+#ember .serviceFields > label:not(.showHost) {
+  display: grid;
+  grid-template-columns: var(--label-width) minmax(0, 1fr);
+  align-items: center;
+  min-height: 43px;
+  font-weight: 500;
+  cursor: text;
+}
+#ember .serviceFields .serviceName > label {
+  grid-template-columns: calc(var(--label-width) - 52px) minmax(0, 1fr);
+}
+#ember .serviceFields label > input:not([type=checkbox]) {
+  margin: 0;
+  background: transparent;
+  border: none;
+  padding: 7px 8px;
+  border-radius: 6px;
   text-overflow: ellipsis;
-  overflow: hidden;
-  white-space: nowrap;
 }
-#ember .picker .row {
-  min-height: 32px;
-  flex-wrap: nowrap;
+#ember .serviceName input[name=Name] {
+  font-size: 16px;
+  font-weight: 600;
 }
-#ember .picker .switcher button {
+#ember .serviceFields label:hover > input:not([type=checkbox]) {
+  background: var(--soft);
+}
+#ember .serviceFields label > input:not([type=checkbox]):focus {
+  outline: none;
+  background: color-mix(in srgb, var(--soft) 70%, transparent);
+  box-shadow: none;
+  text-overflow: clip;
+}
+#ember .serviceFields > small {
+  margin: 6px 0;
+  color: var(--violet);
+}
+#ember .serviceFields .showHost {
+  width: 100%;
+  min-height: 44px;
+  justify-content: space-between;
+  color: var(--fg);
+  font-size: 13px;
+}
+#ember .serviceFields .showHost input {
+  appearance: none;
+  cursor: pointer;
+  width: 31px;
+  height: 18px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--muted);
+  padding: 3px;
+  flex: none;
+}
+#ember .showHost input::before {
+  content: "";
+  display: block;
+  background: white;
+  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+}
+#ember .serviceFields .showHost input:checked { background: #7138c9; }
+#ember .showHost input:checked::before { transform: translateX(13px); }
+#ember .addDescription {
+  justify-self: start;
+  padding: 8px 0;
+  color: var(--violet);
+  font-size: 13px;
+  font-weight: 500;
+}
+#ember .addDescription::before { content: "+ "; }
+#ember .originDetails {
+  background: var(--soft);
+  border-radius: 8px;
   font-size: 12px;
 }
+#ember .originDetails summary {
+  cursor: pointer;
+  padding: 9px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+#ember .originDetails[open] summary { border-bottom: 1px solid var(--line); }
+#ember .serviceActions { margin-right: auto; }
+#ember .bottom .serviceActions button {
+  font-size: 12px;
+  font-weight: 450;
+  padding-inline: 4px;
+  border: none;
+}
+#ember .serviceActions .unplace { color: var(--muted); }
+#ember .preview {
+  display: grid;
+  place-items: center;
+  position: relative;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--soft);
+  padding: 0;
+  color: var(--violet);
+  font-size: 19px;
+  font-weight: 600;
+}
+#ember .preview img { width: 26px; height: 26px; object-fit: contain; }
+#ember .preview::after {
+  content: "✎";
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  font-size: 14px;
+  line-height: 19px;
+  width: 19px;
+  text-align: center;
+  border-radius: 50%;
+  border: 2px solid var(--panel);
+  background: var(--tint);
+}
+#ember .picker {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 12px;
+  width: min(380px, 94vw);
+  max-height: min(330px, 94dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 8px 36px #16102630;
+  font-size: 12px;
+}
+#ember .lookup { position: relative; }
+#ember .lookup[aria-busy="true"]::before,
+#ember .preview[aria-busy="true"]::before {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--line);
+  border-top-color: var(--violet);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  animation: iconWait 750ms linear 150ms infinite;
+}
+#ember .preview[aria-busy="true"]::before {
+  top: -3px;
+  right: -3px;
+  background: var(--panel);
+}
+@keyframes iconWait {
+  from { opacity: 1; transform: rotate(0turn); }
+  to { opacity: 1; transform: rotate(1turn); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #ember :is(.lookup, .preview)[aria-busy="true"]::before {
+    animation: none;
+    opacity: 1;
+  }
+}
+#ember .picker button { padding: 6px 8px; }
+#ember .picker button[aria-pressed=true] {
+  background: var(--tint);
+  color: var(--violet);
+}
+#ember .iconOptions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+#ember .custom { padding-bottom: 10px; }
+#ember .custom small { display: block; margin: 8px 0; }
+#ember .custom .useIcon { background: var(--tint); color: var(--violet); }
+#ember .favicons button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  margin-top: 6px;
+}
+#ember .favicons img, #ember .icons img { width: 21px; height: 21px; object-fit: contain; }
 #ember .icons {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
-  align-content: start;
+  gap: 4px;
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  overflow: auto;
+  max-height: 124px;
+  margin: 10px 0;
+  overscroll-behavior: contain;
 }
 #ember .icons button {
-  padding: 7px 3px;
-  align-content: start;
-  width: 100%;
-}
-#ember .icons button.picked {
-  border-color: var(--brand);
+  display: grid;
+  place-items: center;
+  height: 38px;
 }
 #ember .svc img {
   object-fit: contain;
@@ -1731,35 +1922,6 @@ html:has(#ember dialog[open]) {
   flex: none;
   background: var(--accent);
   border-radius: 50%;
-}
-#ember .serviceAddress {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 6.5rem;
-  gap: 12px;
-}
-#ember .serviceAddress label {
-  min-width: 0;
-}
-#ember .portFields {
-  display: grid;
-  grid-template-columns: 1fr 2fr 1fr;
-  gap: 12px;
-}
-#ember .portFields label {
-  min-width: 0;
-}
-#ember .linkPreview {
-  overflow-wrap: anywhere;
-  color: var(--violet);
-}
-@media (max-width: 530px) {
-  #ember .portFields {
-    grid-template-columns: 1fr 1fr;
-  }
-  #ember .portFields label:nth-child(2) {
-    grid-row: 1;
-    grid-column: 1/-1;
-  }
 }
 @media (max-width: 740px) {
   #ember .settingsNav .activityTab { border-radius: 0; border-top: 0; }

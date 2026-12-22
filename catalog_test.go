@@ -63,11 +63,11 @@ func TestCatalogSuggestion(t *testing.T) {
 	}
 	checkWebServices(batches, func(_ context.Context, addr string) string { return "https://" + addr })
 	d := items[0]
-	if d.SuggestedURL != "https://192.168.1.10:8123" || d.URL != "" || d.NoWeb {
+	if d.URL != "https://192.168.1.10:8123" || d.NoWeb {
 		t.Fatal(d)
 	}
 	checkWebServices(batches, func(context.Context, string) string { return "" })
-	if items[0].SuggestedURL != "" || items[0].NoWeb {
+	if items[0].URL != "" || items[0].NoWeb {
 		t.Fatal("failed suggestion must stay pending")
 	}
 	c.Ports = append(c.Ports, struct {

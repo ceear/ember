@@ -160,7 +160,7 @@ func catalogTargets(batches []inventory, sources []*portCatalog) {
 	for _, batch := range batches {
 		for i := range batch.items {
 			d := &batch.items[i]
-			if d.catalogImage != "" && d.SuggestedURL == "" {
+			if d.catalogImage != "" && d.URL == "" {
 				pending = append(pending, d)
 			}
 		}
