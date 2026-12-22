@@ -30,7 +30,7 @@ const services = examples.map((Name, i) => {
     Host: machines[
       [0, 0, 0, 0, 0, 2, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 0, 0, 1][i]
     ],
-    Icon: "simple/" + slug,
+    Icon: "simple/" + (slug === "traefik" ? "traefikproxy" : slug),
     URL: "https://" + slug + ".example.org",
     Description: "",
     Ignored: false,
